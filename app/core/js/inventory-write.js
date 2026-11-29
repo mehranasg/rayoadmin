@@ -493,6 +493,36 @@ function mergeStock(doc,ctx,{toId,toName,moves,bevIds}){const date=E().CAL.today
  const bc=doc.settings?.beverageControl,set=new Set(A(bevIds));if(bc&&Array.isArray(bc.itemIds)&&bc.itemIds.some(id=>set.has(id))){const next=[];for(const id of bc.itemIds){const v=set.has(id)?toId:id;if(!next.includes(v))next.push(v)}bc.itemIds=next;out.bev=1}
  if(!out.moved&&!out.bev)throw Error('موجودی‌ای برای انتقال نیست');ctx.auditExtra={toId,moves:clone(A(moves)),beverage:out.bev};return out}
 const r3x=x=>Math.round(x*1e6)/1e6;
+/* ---------- closed storeroom, light (BL-087, owner decision 1405/09/08) ----------
+   Only the owner's «controlled items» (settings.closedStore.itemIds) are split into two places: the main storeroom (locked,
+   one storekeeper) and production (bar and kitchen: fridges, freezers, prepared food). Purchases go into the storeroom;
+   the storekeeper records each issue to production (STORE_ISSUE movement; no confirmation by the receiver); sales by
+   recipe, waste and authorized use come out of production. Counts tell the two apart by count place (storePlaces).
+   Issues are movements the stock totals do not read (the engine only reads ITEM_MERGE movements), so the whole-stock
+   numbers stay exactly as before; the split is a report (ReportCore.storeSplit). Other items stay one place. */
+const CS_SECTIONS=['آشپزخانه','بار'];
+function closedStore(doc){const c=doc?.settings?.closedStore||{},places=countPlaces(doc);return{enabled:c.enabled===true,startDate:S(c.startDate),itemIds:A(c.itemIds).map(S).filter(Boolean),storePlaces:A(c.storePlaces).map(S).filter(Boolean).length?A(c.storePlaces).map(S).filter(Boolean):places.filter(x=>/انبار/.test(x)).slice(0,1),sections:A(c.sections).map(S).filter(Boolean).length?A(c.sections).map(S).filter(Boolean):CS_SECTIONS.slice()}}
+function saveClosedStore(doc,ctx,x){const before=clone(doc.settings?.closedStore||null),ing=ingredients(ctx.pricing),places=countPlaces(doc);
+ const ids=[...new Set(A(x.itemIds).map(S).filter(Boolean))];for(const id of ids)if(!stockItem(ing.get(id)))throw Error('قلم «'+id+'» کالای انبار نیست');
+ const sp=[...new Set(A(x.storePlaces).map(S).filter(Boolean))];for(const p of sp)if(!places.includes(p))throw Error('محل «'+p+'» در محل‌های شمارش نیست');
+ const enabled=x.enabled===true,startDate=S(x.startDate)?D(x.startDate):'';if(enabled){if(!validDate(startDate))throw Error('تاریخ شروع را بنویسید (مثال ۱۴۰۵/۰۹/۱۰)');if(!sp.length)throw Error('دست‌کم یک محل شمارش را «انبار اصلی» بگذارید');if(!ids.length)throw Error('دست‌کم یک قلم کنترلی انتخاب کنید')}
+ const sections=[...new Set(A(x.sections).map(S).filter(Boolean))];
+ doc.settings=doc.settings||{};const next={enabled,startDate,itemIds:ids,storePlaces:sp,sections:sections.length?sections:CS_SECTIONS.slice(),updatedAt:ctx.at,updatedBy:ctx.actor};
+ if(before&&JSON.stringify({...before,updatedAt:0,updatedBy:0})===JSON.stringify({...next,updatedAt:0,updatedBy:0}))throw Error('تغییری داده نشده است');
+ doc.settings.closedStore=next;ctx.auditExtra={before,after:{enabled,startDate,items:ids.length,storePlaces:sp}};return{enabled,items:ids.length}}
+// one issue = one movement per line, from the main storeroom to production (section: آشپزخانه / بار)
+function addIssues(doc,ctx,{date,section,lines,note,personnelId}){date=D(date);checkDate(doc,date,'تاریخ حواله');const cs=closedStore(doc);if(!cs.enabled)throw Error('انبار بسته در تنظیمات انبار فعال نیست');
+ if(cs.startDate&&date<cs.startDate)throw Error('تاریخ حواله قبل از شروع انبار بسته ('+cs.startDate+') است');section=S(section);if(!section)throw Error('بخش تحویل‌گیرنده را انتخاب کنید');
+ const ctl=new Set(cs.itemIds),rows=receiptLines(ctx.pricing,lines);if(!rows.length)throw Error('حداقل یک ردیف لازم است');for(const x of rows)if(!ctl.has(x.i.id))throw Error('«'+x.i.name+'» قلم کنترلی نیست؛ حواله فقط برای اقلام کنترلی است (تنظیمات انبار)');
+ const l=mainLocation(doc);doc.inventoryMovements=A(doc.inventoryMovements);const ids=[];
+ rows.forEach((x,k)=>{const id='ISS-'+ctx.reqId+'-'+(k+1);ids.push(id);doc.inventoryMovements.push({id,requestId:ctx.reqId,batchId:'ISSB-'+ctx.reqId,date,time:'',movementType:'STORE_ISSUE',ingredientId:x.i.id,quantity:x.quantity,entryQuantity:x.entryQuantity,entryUnit:x.unit.name,entryUnitFactor:x.unit.factor,fromLocationId:l?.id||'LOC-MAIN',toLocationId:'PRODUCTION',section,reasonCode:'STORE_ISSUE',referenceType:'storeIssue',referenceId:'ISSB-'+ctx.reqId,sourceKey:'issue:'+id,status:'posted',unitSnapshot:unitName(x.i),itemNameSnapshot:x.i.name,itemCodeSnapshot:x.i.code||'',notes:S(x.note)||S(note),createdAt:ctx.at,createdBy:ctx.actor,...(S(personnelId)?{createdByPersonnelId:S(personnelId)}:{})})});
+ ctx.auditExtra={date,section,count:ids.length};return{ids,count:ids.length}}
+// what the storekeeper issued of one item on one day (not void), base unit; null = no issue that day. The daily beverage
+// control shows it as the fridges' «ورودی روز» (beverage-control.js stays the legacy copy; the panel fills it, BL-087)
+function issuedOn(doc,date,itemId){let q=0,k=0;for(const m of A(doc?.inventoryMovements))if(m&&m.movementType==='STORE_ISSUE'&&m.status!=='void'&&!m.isArchived&&S(m.ingredientId)===S(itemId)&&D(m.date)===D(date)){q+=N(m.quantity);k++}return k?Math.round(q*1000)/1000:null}
+function voidIssue(doc,ctx,{id,reason}){reason=S(reason);if(!reason)throw Error('علت ابطال لازم است');const m=A(doc.inventoryMovements).find(x=>x.id===id&&x.movementType==='STORE_ISSUE');if(!m)throw Error('حواله پیدا نشد');if(m.status==='void')throw Error('این حواله قبلاً باطل شده است');
+ const c=closedPeriod(doc,D(m.date));if(c)throw Error('دورهٔ '+(c.from||'')+' تا '+c.to+' بسته است');ctx.auditExtra={entityId:id,before:clone(m),reason};Object.assign(m,{status:'void',voidReason:reason,voidedAt:ctx.at,voidedBy:ctx.actor});return m}
+
 /* ---------- base unit change with conversion (owner, BL-095; catalog side MenuWrite.changeBaseUnit) ----------
    Saved before the catalog. Every inventory record of the item written in the old base unit (oldLabels: the base and its
    earlier names) is multiplied by k (one old unit = k new units), costs per unit divided by k, snapshots get the new unit
@@ -519,6 +549,6 @@ function changeBaseUnitStock(doc,ctx,{id,from,to,k,oldLabels,changeId}){k=Number
  for(const t of A(doc.trackedIngredients)){if(t.ingredientId!==id)continue;mul(t,['initialStock','reorderPoint','targetStock']);c.tracked++}
  doc.unitChanges.push({id:changeId,ingredientId:id,from,to,k,at:ctx.at,by:ctx.actor,counts:c});ctx.auditExtra={entityId:id,from,to,k,changeId,counts:c};return{skipped:false,counts:c}}
 
-window.InvWrite={changeBaseUnitStock,ownLevel,editOpeningLine,startFreshPlan,startFresh,startFreshPrices,startFreshRollbackPlan,rollbackStartFresh,rollbackStartFreshPrices,resetCountsPlan,resetCounts,rollbackResetCounts,lastSetupOp:lastOp,COUNT_PLACES,countPlaces,saveCountPlaces,mergeStock,stdUnits,CYCLE_DEF,cycleSettings,saveCycleSettings,abcClasses,lastCountDates,cycleDue,suggestReorder,saveDayCheck,DAY_NONE_KEYS,useUnitOf,countUnitOf,smallestUnit,toBase,REVIEW_LABELS,hasVariance,countLinesOf,countMetrics,reviewOf,reviewCountLine,lastClosure,closeCount,reopenCount,removeZeroCountLines,removeCountLine,LEVELS,levelOf,saveControlLevels,saveFryerSettings,saveReorderPoints,EVENT_LABELS,AUTH_TYPES,SHIFTS,state,canonical,content,uid,unitsOf,unitName,stockItem,trackedItems,purchaseUnitsOf,mainLocation,closedPeriod,oilSettings,countInfo,receiptWarnings,receiptLines,
+window.InvWrite={issuedOn,closedStore,saveClosedStore,addIssues,voidIssue,changeBaseUnitStock,ownLevel,editOpeningLine,startFreshPlan,startFresh,startFreshPrices,startFreshRollbackPlan,rollbackStartFresh,rollbackStartFreshPrices,resetCountsPlan,resetCounts,rollbackResetCounts,lastSetupOp:lastOp,COUNT_PLACES,countPlaces,saveCountPlaces,mergeStock,stdUnits,CYCLE_DEF,cycleSettings,saveCycleSettings,abcClasses,lastCountDates,cycleDue,suggestReorder,saveDayCheck,DAY_NONE_KEYS,useUnitOf,countUnitOf,smallestUnit,toBase,REVIEW_LABELS,hasVariance,countLinesOf,countMetrics,reviewOf,reviewCountLine,lastClosure,closeCount,reopenCount,removeZeroCountLines,removeCountLine,LEVELS,levelOf,saveControlLevels,saveFryerSettings,saveReorderPoints,EVENT_LABELS,AUTH_TYPES,SHIFTS,state,canonical,content,uid,unitsOf,unitName,stockItem,trackedItems,purchaseUnitsOf,mainLocation,closedPeriod,oilSettings,countInfo,receiptWarnings,receiptLines,
  addReceipts,voidReceipt,editReceipt,addEvent,voidEvent,editEvent,voidCountDate,addOilChange,addCount,findEvent,edit,affectedFrom,recalcCounts,zeroFillPlan,zeroFill,lastZeroFill,zeroFillRollbackPlan,zeroFillRollback,saveBeverageItems,paymentOptions,savePaymentOptions};
 })();

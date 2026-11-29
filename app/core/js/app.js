@@ -156,10 +156,15 @@ RT.axis=function(t,extra){
 /* tooltip row helper */
 RT.tipRow=(color,label,value)=>`<div style="display:flex;gap:16px;justify-content:space-between;align-items:center;min-width:150px"><span><i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${color};margin-left:6px"></i>${label}</span><b>${value}</b></div>`;
 
+/* why the chart library is missing (BL-097): what the server really sends for vendor/echarts.min.js. A server or CDN that
+   answers a missing file with the panel page (status 200, text/html) makes the script fail silently. */
+let chartDiagP=null;
+const chartDiag=()=>chartDiagP||(chartDiagP=fetch('vendor/echarts.min.js?v=5.5.1',{cache:'no-store'}).then(async r=>{const ct=(r.headers.get('content-type')||'').split(';')[0],n=(await r.text()).length;
+  return /html/.test(ct)||n<100000?`نمودار بارگذاری نشد: سرور به‌جای فایل vendor/echarts.min.js صفحهٔ دیگری فرستاد (کد ${r.status}، ${ct||'نوع نامعلوم'}، ${n.toLocaleString('fa-IR')} نویسه). فایل روی سرور نیست یا کش ابر آروان نسخهٔ قدیمی را می‌دهد: پوشهٔ vendor را دوباره آپلود و کش را پاک کنید.`:`نمودار بارگذاری نشد، با اینکه فایل روی سرور هست (${n.toLocaleString('fa-IR')} نویسه). صفحه را با Ctrl+F5 دوباره باز کنید.`}).catch(e=>'نمودار بارگذاری نشد: فایل vendor/echarts.min.js خوانده نشد ('+(e.message||e)+').'));
 RT.chart=function(id,build){
   const el=typeof id==='string'?document.getElementById(id):id;if(!el)return;
   /* the chart library (app/vendor/echarts.min.js, CDN fallback) did not load: say so instead of an empty frame */
-  if(!window.echarts){el.innerHTML='<div class="muted" style="display:flex;align-items:center;justify-content:center;height:100%;min-height:80px;text-align:center;padding:12px;font-size:12px">نمودار بارگذاری نشد: فایل app/vendor/echarts.min.js روی سرور نیست. پوشهٔ vendor را هم آپلود کنید.</div>';return}
+  if(!window.echarts){el.innerHTML='<div class="muted rt-nochart" style="display:flex;align-items:center;justify-content:center;height:100%;min-height:80px;text-align:center;padding:12px;font-size:12px">نمودار بارگذاری نشد…</div>';chartDiag().then(t=>{const m=el.querySelector('.rt-nochart');if(m)m.textContent=t});return}
   const entry={el,build,inst:null};
   const mount=()=>{entry.inst&&entry.inst.dispose();entry.inst=echarts.init(el,null,{renderer:'svg'});entry.inst.setOption(build(RT.theme()))};
   mount();entry.mount=mount;registry.push(entry);

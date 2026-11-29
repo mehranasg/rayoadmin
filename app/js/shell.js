@@ -424,7 +424,7 @@ function buildSidebar(active){
     return`<a class="nav-link ${id===active?'active':''}" href="#/${id}">${P.ic(m.icon)}<span>${m.label}</span>${bd?`<span class="badge badge-danger plain">${P.fa(bd)}</span>`:''}</a>`};
   const group=(label,html)=>html.trim()?`<div class="nav-label">${label}</div>${html}`:'';
   side.innerHTML=`
-    <div class="brand"><div class="brand-mark">ر</div><div><strong>رایو</strong><small>پنل مدیریت رستوران</small></div></div>
+    <div class="brand brand-caros"><span class="brand-plate"><img class="brand-logo" src="img/caros-logo.jpg" alt="CAROS"></span><small>کافه‌رستوران رایو · پنل مدیریت</small></div>
     <nav class="nav">
       ${item('home')}
       ${group('کار روزانه',['finance','inventory','people','menu','customers'].map(item).join(''))}
@@ -466,7 +466,8 @@ function showLogin(){
   let el=$('#pnLogin');
   if(!el){el=document.createElement('div');el.id='pnLogin';el.className='pn-login';document.body.appendChild(el)}
   el.innerHTML=`<form class="card pn-login-card" id="pnLoginForm" autocomplete="on">
-    <div class="brand" style="padding:0 0 var(--s4)"><div class="brand-mark">ر</div><div><strong>رایو</strong><small>ورود به پنل مدیریت</small></div></div>
+    <div class="pn-login-brand"><img src="img/caros-logo.jpg" alt="CAROS"></div>
+    <h1 class="pn-login-title">ورود به پنل مدیریت<small>کافه‌رستوران رایو</small></h1>
     <div class="stack" style="gap:var(--s3)">${P.field('نام کاربری','<input class="input" name="u" dir="ltr" autocomplete="username" required>')}${P.field('رمز عبور','<input class="input" name="p" type="password" dir="ltr" autocomplete="current-password" required>')}</div>
     <div id="pnLoginErr" class="neg" role="alert" style="min-height:20px;font-size:13px"></div>
     <button class="btn btn-primary" type="submit" style="width:100%;justify-content:center">${P.ic('log-in')}ورود</button>
@@ -507,7 +508,8 @@ const QUICK_LIVE=[
   {mod:'people',key:'payroll',icon:'hand-coins',t:'انعام پرسنل',go:'#/people/tips',ready:()=>!!window.PeopleReal?.doc?.(),open:()=>PeopleEntry.tip()},
   {mod:'people',key:'payroll',icon:'gavel',t:'جریمه / پاداش',go:'#/people/payroll',ready:()=>!!window.PeopleReal?.doc?.(),open:()=>PeopleEntry.penalty()},
   {mod:'people',key:'payroll',icon:'banknote',t:'مساعده و حقوق',go:'#/people/payments',ready:()=>!!window.PeopleReal?.doc?.()&&!!window.PayrollReal,open:()=>PayrollReal.pay()},
-  {mod:'inventory',key:'inventory',icon:'package-plus',t:'ورود کالا به انبار بدون فاکتور',go:'#/inventory/receipt',open:()=>InvEntry.receipt()}
+  {mod:'inventory',key:'inventory',icon:'package-plus',t:'ورود کالا به انبار بدون فاکتور',go:'#/inventory/receipt',open:()=>InvEntry.receipt()},
+  {mod:'inventory',key:'inventory',icon:'arrow-right-left',t:'حوالهٔ خروج از انبار',go:'#/inventory/store',when:()=>!!window.InvWrite?.closedStore?.(window.InvControl?.state?.raw?.inventory)?.enabled,open:()=>InvEntry.issue()}
 ];
 /* show a printable piece of html in a modal (its own frame, so its css stays apart); «چاپ» prints that frame */
 P.previewDoc=(title,css,body)=>{P.modal({title:P.esc(title),size:'wide',body:'<iframe id="pvFrame" title="پیش‌نمایش" style="width:100%;height:68vh;border:1px solid var(--border);border-radius:8px;background:#fff"></iframe>',foot:`<button class="btn btn-ghost" data-close>بستن</button><button class="btn btn-primary" id="pvPrint">${P.ic('printer')}چاپ / ذخیرهٔ PDF</button>`,
@@ -537,7 +539,7 @@ function buildTopbar(){
   tm.onclick=e=>{const b=e.target.closest('[data-look]');if(!b)return;tm.classList.remove('open');setLook(b.dataset.look);P.toast('ظاهر: '+LOOKS.find(x=>x[0]===b.dataset.look)[1],'palette')};
   document.addEventListener('click',e=>{if(!e.target.closest('#pnTheme'))tm.classList.remove('open')});
   const qm=$('#quickMenu');
-  const liveList=()=>QUICK_LIVE.filter(q=>P.can(q.mod)&&(P.owner()||[].concat(q.key).some(k=>AAx().has(k))));
+  const liveList=()=>QUICK_LIVE.filter(q=>(!q.when||q.when())&&P.can(q.mod)&&(P.owner()||[].concat(q.key).some(k=>AAx().has(k))));
   $('#quickBtn').onclick=e=>{e.stopPropagation();
     const live=P.live(),list=live?liveList():QUICK.filter(q=>P.can(q.mod,q.need));
     qm.innerHTML=list.length?list.map((q,i)=>`<button data-q="${live?i:q.k}"><span class="thumb kpi-icon">${P.ic(q.icon)}</span><span><b>${q.t}</b>${q.s?`<small>${q.s}</small>`:''}</span></button>`).join(''):'<p class="muted" style="padding:8px">ثبتی برای دسترسی شما تعریف نشده</p>';
@@ -572,7 +574,7 @@ P.calKey=t=>{const s=P.en(String(t??'')).trim();const d=s.match(/^(\d{4})\/(\d{1
  const m=s.match(/^(فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|آبان|آذر|دی|بهمن|اسفند)\s+(\d{4})/);return m?(+m[2])*100+MONTHS_FA.indexOf(m[1])+1:null};
 P.num2=t=>{let s=String(t??'').replace(/[\u200e\u200f\u2066-\u2069]/g,'').trim();if(!s||s==='—'||s==='-')return null;s=s.replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٬,]/g,'').replace(/٫/g,'.').replace(/[−–]/g,'-');
  const m=s.match(/^([+-]?)\s*(\d+(?:\.\d+)?)\s*(میلیارد|میلیون|هزار)?(?:\s*[^\d+\-\s][^\d]*)?$/);if(!m)return null;let v=Number(m[2])*(m[3]==='میلیارد'?1e9:m[3]==='میلیون'?1e6:m[3]==='هزار'?1e3:1);return m[1]==='-'?-v:v};
-P.loadXLSX=()=>window.XLSX?Promise.resolve(window.XLSX):P._xlsxP||(P._xlsxP=new Promise(async(ok,no)=>{for(const src of ['vendor/xlsx.full.min.js','https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js','https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js']){try{await new Promise((a,b)=>{const s=document.createElement('script');s.src=window.RAYO_CDN_PROXY?src.replace('https://',window.RAYO_CDN_PROXY):src;s.onload=a;s.onerror=b;document.head.appendChild(s)});if(window.XLSX)return ok(window.XLSX)}catch(_){}}P._xlsxP=null;no(Error('کتابخانهٔ Excel بارگذاری نشد'))}));
+P.loadXLSX=()=>window.XLSX?Promise.resolve(window.XLSX):P._xlsxP||(P._xlsxP=new Promise(async(ok,no)=>{for(const src of ['vendor/xlsx.full.min.js?v=0.18.5','https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js','https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js']){try{await new Promise((a,b)=>{const s=document.createElement('script');s.src=window.RAYO_CDN_PROXY?src.replace('https://',window.RAYO_CDN_PROXY):src;s.onload=a;s.onerror=b;document.head.appendChild(s)});if(window.XLSX)return ok(window.XLSX)}catch(_){}}P._xlsxP=null;no(Error('کتابخانهٔ Excel بارگذاری نشد'))}));
 // several sheets in one file: P.excelBook(name,[[sheetName,rows],…]) — templates with a «راهنما» sheet
 P.excelBook=async(name,sheets)=>{const X=await P.loadXLSX(),wb=X.utils.book_new();for(const [sh,rows] of sheets){const ws=X.utils.aoa_to_sheet(rows);ws['!cols']=(rows[0]||[]).map((_,i)=>({wch:Math.min(60,Math.max(8,...rows.slice(0,200).map(r=>String(r[i]??'').length+2)))}));X.utils.book_append_sheet(wb,ws,String(sh).slice(0,31))}wb.Workbook={Views:[{RTL:true}]};X.writeFile(wb,name)};
 /* ---------- Excel import with a format guide (one pattern for every list) ----------

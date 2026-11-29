@@ -197,8 +197,22 @@
 body.pn-locked .app{display:none}
 .pn-login{position:fixed;inset:0;display:grid;place-items:center;padding:16px;z-index:200;background:radial-gradient(900px 500px at 80% -10%,var(--accent-soft),transparent 60%),var(--bg)}
 .pn-login-card{width:min(380px,100%);padding:var(--s6);box-shadow:var(--shadow-lg)}
-.pn-login-card .brand-mark{background:var(--accent-2);color:#2b1a00}
-.pn-login-card .brand small{color:var(--text-2)}
+/* CAROS logo (img/caros-logo.jpg has a white background, so it sits on a white plate in every theme and skin) */
+.pn-login-brand{background:#fff;border-radius:12px;padding:12px;margin-bottom:var(--s4);border:1px solid var(--border)}
+.pn-login-brand img{display:block;height:40px;width:auto;max-width:100%;object-fit:contain;margin-inline:auto}
+.pn-login-title{font-size:16px;margin:0 0 var(--s4)}
+.pn-login-title small{display:block;font-size:12px;font-weight:400;color:var(--text-3);margin-top:2px}
+.brand-caros{flex-direction:column;align-items:stretch;gap:6px}
+.brand-plate{display:block;background:#fff;border-radius:10px;padding:7px 12px}
+.brand-logo{display:block;height:28px;width:auto;max-width:100%;object-fit:contain;margin-inline:auto}
+.brand-caros small{text-align:center}
+html[data-skin="bazaar"] .brand-caros{flex-direction:row;align-items:center}
+html[data-skin="bazaar"] .brand-caros small{display:none}
+@media (min-width:961px){
+  html[data-skin="night"] .sidebar:not(:hover) .brand-caros{padding-inline:8px}
+  html[data-skin="night"] .sidebar:not(:hover) .brand-plate{padding:6px 4px}
+  html[data-skin="night"] .sidebar:not(:hover) .brand-caros small{display:none}
+}
 
 /* daily cash report form (js/pages/cash-real.js) */
 .cr-head{display:flex;flex-wrap:wrap;gap:var(--s3);align-items:center;justify-content:space-between;position:sticky;top:calc(-1 * var(--s5));z-index:2;background:var(--surface);padding:var(--s2) 0 var(--s3);margin-bottom:var(--s3);border-bottom:1px solid var(--border)}

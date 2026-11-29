@@ -25,6 +25,7 @@ const PAGES=[
  {k:'cash',t:'گزارش صندوق',s:'گزارش هر شب و گزارش‌های من',icon:'banknote',ok:()=>can('cashReport'),data:1},
  {k:'bev',t:'شمارش نوشیدنی',s:'شمارش صبح و شب',icon:'cup-soda',ok:()=>can('beverageControl'),data:1},
  {k:'waste',t:'ضایعات و مصرف',s:'همان لحظه که اتفاق افتاد',icon:'trash-2',ok:()=>can('inventoryWaste')||can('inventoryConsumption'),data:1},
+ {k:'issue',t:'حوالهٔ خروج از انبار',s:'خروج اقلام کنترلی از انبار',icon:'arrow-right-left',ok:()=>can('storeIssues'),data:1},
  {k:'count',t:'شمارش انبار',s:'اقلام موعددار امروز',icon:'clipboard-check',ok:()=>can('inventoryCounts'),data:1},
  {k:'invoice',t:'رسیدن بار / فاکتور',s:'فاکتور خرید و ورود به انبار',icon:'file-plus-2',ok:()=>can('purchaseInvoices'),data:1},
  {k:'order',t:'سفارش خرید',s:'سفارش به تأمین‌کننده',icon:'clipboard-pen',ok:()=>can('purchaseRequests'),data:1},
@@ -176,7 +177,13 @@ function leaveForm(){const hr=PR()?.doc?.();if(!hr)return;const types=A(hr.lists
    PR().saveHr(btn,{action:'LEAVE_REQUESTED',details:{fromDate:x.fromDate,toDate:x.toDate},mutate:(d,c)=>PW.requestLeave(d,c,x),done:r=>`درخواست مرخصی ${fa(r.fromDate)} ثبت شد؛ منتظر تأیید مدیر بمانید`})}})}
 
 /* ---------- render ---------- */
-const VIEWS={home:[homeView],cash:[cashView],bev:[bevView,bevMount],waste:[wasteView],count:[countView],invoice:[invoiceView],order:[orderView],asset:[assetView],tips:[tipsView],res:[resView],sup:[supView,supMount],shifts:[shiftsView],leave:[leaveView]};
+/* ---------- closed storeroom (BL-087): the storekeeper records each issue to the bar or kitchen; a wrong one is voided by a manager ---------- */
+function issueView(){const g=dataGate();if(g)return g;const cs=window.InvWrite.closedStore(INV());if(!cs.enabled)return P.note('انبار بسته هنوز در پنل مدیریت فعال نشده است.','info');const u=me(),t=today();
+ const mine=A(INV().inventoryMovements).filter(m=>m.movementType==='STORE_ISSUE'&&(m.createdByPersonnelId===u.personnelId||!m.createdByPersonnelId&&m.createdBy===u.name)).sort((a,b)=>S(b.createdAt).localeCompare(S(a.createdAt))).slice(0,40);
+ const todayN=mine.filter(m=>E.D(m.date)===t&&m.status!=='void').length;
+ return`<div class="card st-cta"><b>حوالهٔ خروج از انبار</b><small class="muted">هر بار که اقلام کنترلی از انبار بیرون می‌رود، همان لحظه ثبت کنید: چه چیزی، چقدر و برای کدام بخش (${esc(cs.sections.join('، '))}). ${fa(cs.itemIds.length)} قلم کنترلی است.</small><button class="btn btn-primary btn-lg" onclick="InvEntry.issue()">${P.ic('plus')}ثبت حواله</button>${todayN?`<small class="muted">امروز ${fa(todayN)} ردیف ثبت کرده‌اید.</small>`:''}</div>
+ <h3 class="st-h">حواله‌های من</h3>${mine.length?`<div class="stack" style="gap:8px">${mine.map(m=>`<div class="st-row"><div class="grow"><b>${esc(m.itemNameSnapshot||m.ingredientId)}</b><small>${fa(E.D(m.date))} · ${fa(String(+(+m.entryQuantity||+m.quantity).toFixed(3)))} ${esc(m.entryUnit||m.unitSnapshot||'')} · ${esc(m.section||'')}</small></div>${m.status==='void'?P.b('باطل','neutral',1):''}</div>`).join('')}</div><small class="muted">حوالهٔ اشتباه را مدیر در پنل باطل می‌کند؛ به او بگویید.</small>`:P.note('هنوز حواله‌ای از شما ثبت نشده است.','info')}`}
+const VIEWS={issue:[issueView],home:[homeView],cash:[cashView],bev:[bevView,bevMount],waste:[wasteView],count:[countView],invoice:[invoiceView],order:[orderView],asset:[assetView],tips:[tipsView],res:[resView],sup:[supView,supMount],shifts:[shiftsView],leave:[leaveView]};
 function render(){if(!me())return loginView();document.body.classList.remove('pn-locked');
  const hr=PR()?.doc?.();if(hr&&!AA.stillValid(hr)){AA.signOut();P.toast('دسترسی پنل پرسنل شما غیرفعال شده است','alert-triangle');return loginView()}
  if(IC.ready()&&PR()&&!hr&&!PR().state.busy&&!PR().state.err)PR().load();

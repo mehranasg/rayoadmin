@@ -27,4 +27,16 @@ ok(RC.trendOf(wk.filter(b=>b.days).map(b=>b.value)).dir==='up','the cola weeks a
  const wk2=RC.bevMatrix(days,{CAL:E.CAL,from:'1405/08/01',to:'1405/08/28',by:'week'});ok(wk2.cols.length===wk.length&&near(wk2.rows[0].cells.reduce((s,c)=>s+c.units,0),56),'week columns');
  ok(RC.bevMatrix(days,{CAL:E.CAL,from:'1405/08/05',to:'1405/08/01'}).rows.length===0,'empty when the range is reversed');
  const tr=RC.bevMatrix(days,{CAL:E.CAL,from:'1405/07/20',to:'1405/08/30',trim:true});ok(tr.cols[0].key==='1405/08/01'&&tr.cols.length===30&&tr.rows[0].cells.length===30&&near(tr.tot.units,t.units),'trim: the day sheet starts at the first recorded day')}
+// stocktake ↔ fridges (BL-098): 1405/08/01 → 1405/08/05 (4 days). Whole stock short 10; fridges short 3 in the daily records;
+// manual sales 2 lower than the sales file → the fridges look 2 more short than they are → storeroom = 10 − 3 + 2 = 9
+{const st=[{id:'S',date:'1405/08/05',status:'approved',inventoryScope:'RAYO',lines:[{ingredientId:'C',itemNameSnapshot:'کوکاکولا',baseDate:'1405/08/01',baseQuantity:100,purchaseQty:48,salesConsumption:40,wasteQty:0,expected:108,actual:98,variance:-10}]},
+  {id:'O',date:'1405/08/01',status:'approved',baselineBoundary:'START',lines:[{ingredientId:'C',variance:0}]}];
+ const dd=k=>({date:'1405/08/0'+k,lines:[{id:'C',name:'کوکاکولا',daily:k===3?2:0,overnight:k===4?-1:0,sales:k===2?8:10,nonSale:0,inflow:12}]});
+ const rc=RC.bevReconcile(st,[2,3,4,5].map(dd),{CAL:E.CAL,from:'1405/08/01',to:'1405/08/30',ids:new Set(['C'])});
+ ok(rc.length===1&&rc[0].span===4&&rc[0].n===4&&rc[0].complete,'one whole count, every day recorded');
+ ok(rc[0].flags.length===0,'no warning when the records agree');
+ ok(rc[0].total===10&&near(rc[0].fridge,3)&&rc[0].manualSales===38&&rc[0].recDiff===-2&&near(rc[0].storeroom,9),'total 10 = fridges 3 + record difference −2 + storeroom 9');
+ const part=RC.bevReconcile(st,[2,3].map(dd),{CAL:E.CAL,from:'1405/08/01',to:'1405/08/30',ids:new Set(['C'])});ok(part[0].n===2&&!part[0].complete&&part[0].storeroom===null&&part[0].flags.includes('days'),'days missing: no storeroom share');
+ {const d0=[2,3,4,5].map(k=>({date:'1405/08/0'+k,lines:[{id:'C',name:'کوکاکولا',daily:-5,overnight:0,sales:10,nonSale:0,inflow:0}]})),st2=JSON.parse(JSON.stringify(st));st2[0].lines[0].salesConsumption=3;const w=RC.bevReconcile(st2,d0,{CAL:E.CAL,from:'1405/08/01',to:'1405/08/30',ids:new Set(['C'])})[0];ok(w.flags.includes('sales')&&w.flags.includes('inflow'),'warnings: sales file short of manual sales; fridges in surplus with no transfer recorded')}
+ ok(RC.bevReconcile(st,[],{CAL:E.CAL,from:'1405/08/01',to:'1405/08/30',ids:new Set(['X'])}).length===0,'other items ignored')}
 console.log(`qa_template_bev_trend: ${pass} passed, ${fail} failed`);process.exit(fail?1:0);

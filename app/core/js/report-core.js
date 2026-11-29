@@ -129,7 +129,43 @@ function bevMatrix(days,{CAL,from,to,by='day',trim=false}){const a=CAL.i(from),b
  // trim: a day sheet starts at the first recorded day (days before the control started are not «missing»)
  const j0=trim&&by==='day'?Math.max(0,cols.findIndex(c=>c.recorded)):0;if(j0>0){cols.splice(0,j0);for(const r of rows.values())r.cells.splice(0,j0)}
  return{cols,rows:[...rows.values()].sort((p,q)=>q.value-p.value||q.units-p.units||String(p.name).localeCompare(String(q.name),'fa')),tot}}
+/* stocktake ↔ daily fridge control (BL-098). The nightly beverage count covers only the fridges; a stocktake counts the
+   whole stock (main storeroom + fridges). For each approved whole count of a beverage, over its period (base count → count,
+   both night counts, days d with base < d ≤ count):
+     total     = the stocktake shortage (expected − actual; + = shortage), purchases and sales from the sales file inside
+     fridge    = Σ (day variance + night variance) of the daily records — what was lost in the fridges
+     recDiff   = (manual sales + other out in the daily records) − (sales-file sales + waste in stock): a difference in what was
+                 recorded, not a loss (manual sales lower than the file → the fridges look short by that much)
+     storeroom = total − fridge − recDiff — what is left for the main storeroom (its loss, or transfers to the fridges
+                 recorded wrong); only when every day of the period has a daily record (complete). */
+function bevReconcile(stocktakes,days,{CAL,from,to,ids,item=''}){const out=[],byDate=new Map(A(days).map(d=>[d.date,d]));
+ for(const s of A(stocktakes)){if(s.inventoryScope&&s.inventoryScope!=='RAYO')continue;if(s.status!=='approved'||s.baselineBoundary==='START'||s.isArchived)continue;const dd=String(s.date||'').replace(/-/g,'/');if(dd<from||dd>to)continue;
+  for(const l of A(s.lines)){if(!ids.has(l.ingredientId)||(item&&l.ingredientId!==item)||l.variance===null||l.variance===undefined||l.variance==='')continue;const bd=String(l.baseDate||'').replace(/-/g,'/'),a=CAL.i(bd),b=CAL.i(dd);if(a===null||b===null||b<=a)continue;
+   const r={date:dd,base:bd,id:l.ingredientId,name:l.itemNameSnapshot||'',span:b-a,n:0,start:N(l.baseQuantity),purchases:N(l.purchaseQty),fileSales:N(l.salesConsumption),waste:N(l.wasteQty)+N(l.otherOutQty),expected:N(l.expected),actual:N(l.actual),total:-N(l.variance),fridge:0,manualSales:0,nonSale:0,inflow:0};
+   for(let k=a+1;k<=b;k++){const d=byDate.get(CAL.k(k)),x=d&&A(d.lines).find(z=>z.id===l.ingredientId);if(!x)continue;r.n++;if(!r.name)r.name=x.name;r.fridge+=N(x.daily)-(x.overnight===null||x.overnight===undefined?0:N(x.overnight));r.manualSales+=N(x.sales);r.nonSale+=N(x.nonSale);r.inflow+=N(x.inflow)}
+   r.complete=r.n>=r.span;r.recDiff=r.manualSales+r.nonSale-r.fileSales-r.waste;r.storeroom=r.complete?r.total-r.fridge-r.recDiff:null;
+   // likely causes, so the numbers are read right: missing sales file, transfers to the fridges not recorded, days missing
+   r.flags=[...(r.manualSales>0&&r.fileSales<r.manualSales*0.5?['sales']:[]),...(r.inflow===0&&r.fridge<-0.5?['inflow']:[]),...(r.complete?[]:['days'])];out.push(r)}}
+ return out.sort((x,y)=>y.date.localeCompare(x.date)||String(x.name).localeCompare(String(y.name),'fa'))}
+/* closed storeroom split (BL-087) for the whole count of one date: per controlled item, its stocktake line (period from the
+   item's base count to this count, both end-of-day unless the base is an opening START count) split by count place:
+     store: start + purchases − issues − end   (+ = shortage in the storeroom)
+     prod : start + issues − sales by recipe − waste and authorized use − end   (+ = more used than recipes and records)
+   store part of a count = its countParts in storePlaces; production = the rest (prepared food included). A line without
+   places at either end cannot be split (flag 'places'). Purchases all go to the storeroom, waste all to production
+   (assumptions of the light model). The two add up to the stocktake shortage. */
+function storeSplit(inv,{date,itemIds,storePlaces,startDate=''}){const ids=new Set(A(itemIds)),sp=new Set(A(storePlaces)),dd=s=>S(s).replace(/-/g,'/'),ok=s=>s&&s.status==='approved'&&!s.isArchived&&(!s.inventoryScope||s.inventoryScope==='RAYO');
+ const at=(d,id,start)=>{for(const s of A(inv?.stocktakes)){if(!ok(s)||dd(s.date)!==d)continue;if(start!==undefined&&(s.baselineBoundary==='START')!==start)continue;const l=A(s.lines).find(x=>x.ingredientId===id&&x.actual!==null&&x.actual!==undefined&&x.actual!=='');if(l)return{l,start:s.baselineBoundary==='START'}}return null};
+ const part=l=>{const a=N(l.actual);if(!A(l.countParts).length)return Math.abs(a)<1e-9?{store:0,prod:0}:null;const st=A(l.countParts).filter(p=>sp.has(S(p.place))).reduce((t,p)=>t+N(p.base),0);return{store:st,prod:a-st}};
+ const issues=A(inv?.inventoryMovements).filter(m=>m&&m.movementType==='STORE_ISSUE'&&m.status!=='void'&&!m.isArchived),out=[];
+ for(const id of ids){const end=at(date,id,false);if(!end)continue;const l=end.l,bd=dd(l.baseDate),base=bd?(at(bd,id,false)||at(bd,id,true)):null,inclBase=!!base?.start;
+  const r={id,name:S(l.itemNameSnapshot),unit:S(l.unitSnapshot),cost:N(l.unitCost),base:bd,purchases:N(l.purchaseQty),sales:N(l.salesConsumption),waste:N(l.wasteQty)+N(l.otherOutQty),total:-N(l.variance),flags:[]};
+  r.issues=issues.filter(m=>m.ingredientId===id&&(inclBase?dd(m.date)>=bd:dd(m.date)>bd)&&dd(m.date)<=date).reduce((t,m)=>t+N(m.quantity),0);
+  const e=part(l),b=base?part(base.l):null;if(startDate&&bd&&bd<startDate)r.flags.push('before');if(!e||!b)r.flags.push('places');
+  if(e&&b){r.storeStart=b.store;r.prodStart=b.prod;r.storeEnd=e.store;r.prodEnd=e.prod;r.store=b.store+r.purchases-r.issues-e.store;r.prod=b.prod+r.issues-r.sales-r.waste-e.prod}else{r.store=null;r.prod=null}
+  r.storeValue=r.store===null?null:r.store*r.cost;r.prodValue=r.prod===null?null:r.prod*r.cost;out.push(r)}
+ return out.sort((x,y)=>Math.abs(N(y.storeValue)+N(y.prodValue))-Math.abs(N(x.storeValue)+N(x.prodValue))||String(x.name).localeCompare(String(y.name),'fa'))}
 function trendOf(vals){const v=A(vals).map(N),n=v.length;if(n<3)return{dir:'na',pct:null};const mx=(n-1)/2,my=v.reduce((s,x)=>s+x,0)/n;let num=0,den=0;v.forEach((y,i)=>{num+=(i-mx)*(y-my);den+=(i-mx)**2});const slope=den?num/den:0,pct=my?slope/my*100:null;
  return{dir:pct===null?(slope>0?'up':'steady'):pct>5?'up':pct<-5?'down':'steady',pct,slope}}
-window.ReportCore={bevLine,bevShort,bevBuckets,bevItems,bevMatrix,trendOf,yoyKeys,COST_TARGETS,costTargets,targetLevel,targetCheck,cashPlan,prevKey,nextKey,span,growth,sumPnl,salesMonths,GROUPS,groupOf,salesSummary,entitySeries,payrollPeriod,payrollForecast,groupName};
+window.ReportCore={storeSplit,bevLine,bevShort,bevBuckets,bevItems,bevMatrix,bevReconcile,trendOf,yoyKeys,COST_TARGETS,costTargets,targetLevel,targetCheck,cashPlan,prevKey,nextKey,span,growth,sumPnl,salesMonths,GROUPS,groupOf,salesSummary,entitySeries,payrollPeriod,payrollForecast,groupName};
 })();

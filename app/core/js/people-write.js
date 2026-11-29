@@ -79,7 +79,7 @@ const ACC_ITEMS=['تیشرت','ایپرون','روپوش','کلاه','بیسیم
 const accItems=doc=>{const v=[...new Set(A(doc?.lists?.equipmentTypes).map(S).filter(Boolean))];return v.length?v:ACC_ITEMS.slice()};
 const baseList=(doc,k)=>k==='equipmentTypes'?accItems(doc):A(doc?.lists?.[k]);
 // keys of userAccess.permissions (legacy js/22 staff panel); the staff app (app/staff.html) opens a page per key
-const PERMS=[['cashReport','ثبت گزارش صندوق روزانه'],['beverageControl','شمارش نوشیدنی‌ها'],['inventoryWaste','ثبت ضایعات و پرتی'],['inventoryConsumption','ثبت مصرف پرسنل، مهمان و تست'],['inventoryCounts','شمارش موجودی انبار'],['purchaseRequests','ثبت سفارش خرید'],['purchaseInvoices','ثبت فاکتور خرید'],['tips','ثبت انعام'],['reservations','ثبت رزرو'],['surveys','ثبت نظرسنجی مشتری'],['suppliersView','مشاهدهٔ اطلاعات تأمین‌کنندگان']];
+const PERMS=[['cashReport','ثبت گزارش صندوق روزانه'],['beverageControl','شمارش نوشیدنی‌ها'],['inventoryWaste','ثبت ضایعات و پرتی'],['inventoryConsumption','ثبت مصرف پرسنل، مهمان و تست'],['inventoryCounts','شمارش موجودی انبار'],['storeIssues','حوالهٔ خروج از انبار (انباردار)'],['purchaseRequests','ثبت سفارش خرید'],['purchaseInvoices','ثبت فاکتور خرید'],['tips','ثبت انعام'],['reservations','ثبت رزرو'],['surveys','ثبت نظرسنجی مشتری'],['suppliersView','مشاهدهٔ اطلاعات تأمین‌کنندگان']];
 const mainSection=s=>['سالن بالا','سالن پایین','حیاط','تراس'].includes(S(s))?HALL:S(s);
 // js/03 sectionsForGroupV51 / positions lists of the personnel module
 /* standard structure (decided 2026-11-10): four groups — مدیریت، سالن (front of house)، آشپزخانه (back of house)، خدمات.

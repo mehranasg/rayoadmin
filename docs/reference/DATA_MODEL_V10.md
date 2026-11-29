@@ -299,3 +299,6 @@ Initialize، Reset همهٔ جداول، Restore JSON مخصوص Reset و ZIP ع
 
 ## تغییر واحد اصلی با تبدیل (پنل جدید، BL-095)
 `pricing.ingredients[].baseUnitChanges[]`: `{id: 'BUC-…', from, to, k, at, by, reason, renamesBefore?}` (k = چند واحد تازه در یک واحد قبلی؛ `baseUnitRenames` قبلی به `renamesBefore` می‌رود). `inventory.unitChanges[]`: `{id, ingredientId, from, to, k, at, by, counts}`؛ همان `id` دو بار تبدیل نمی‌شود. ردیف‌های تبدیل‌شده `unitSnapshot` تازه می‌گیرند؛ ورود و شمارشی که واحد ورود نداشت `entryUnit` = واحد قبلی می‌گیرد تا «۲ بسته» همان‌طور نمایش داده شود.
+
+## انبار بستهٔ سبک (پنل جدید، BL-087)
+`inventory.settings.closedStore`: `{enabled, startDate, itemIds[], storePlaces[], sections[], updatedAt, updatedBy}`. حواله: ردیف `inventoryMovements` با `movementType: 'STORE_ISSUE'`، `fromLocationId` = انبار اصلی، `toLocationId: 'PRODUCTION'`، `section`، `quantity` به واحد پایه، `entryQuantity/entryUnit/entryUnitFactor`، `batchId: 'ISSB-…'`، `sourceKey: 'issue:…'`، `status` (`posted` / `void` با `voidReason`). شناسه `ISS-<reqId>-<n>`. موتور انبار این حرکت را در موجودی نمی‌خواند. اگر حواله را پرسنل ثبت کرده باشد، `createdByPersonnelId` هم دارد. دسترسی پرسنل: `personnel[].userAccess.permissions.storeIssues`، که بخش `inventory` را باز می‌کند.
