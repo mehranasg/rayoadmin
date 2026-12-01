@@ -87,17 +87,31 @@ function changePrice(doc,ctx,{menuId,price,note}){const m=A(doc.menuItems).find(
    selected by default — e.g. «شیک انبه» is not the hookah «انبه»). Each picked price goes through changePrice (a
    priceHistory row each, note «منوی آنلاین»). */
 const onKey=v=>S(v).replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
-const ON_SYN={iced:'سرد',ice:'سرد','آیس':'سرد','البالو':'آلبالو'};
-const onTokens=v=>S(v).replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[ً-ْ]/g,'').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(x=>x&&x!=='و'&&x!=='با').map(x=>ON_SYN[x]||x);
+const ON_SYN={iced:'سرد',ice:'سرد','آیس':'سرد','البالو':'آلبالو','چیکن':'مرغ','استروگانف':'استروگانوف'};
+const onTokens=v=>S(v).replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/[ً-ْ]/g,'').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(x=>x&&!['و','با','ها','های'].includes(x)).map(x=>x.length>=5&&x.endsWith('ها')?x.slice(0,-2):x.length>=5&&x.endsWith('ای')?x.slice(0,-1):x).map(x=>ON_SYN[x]||x);
+/* «same name with category» (BL-100): the site shows one item with sizes or kinds (پیتزا فول چیز: بزرگ / جونیور; آلفردو: مرغ /
+   گوساله / میگو), but its rows are separate and their titles leave out what the category says — «فول چیز جونیور» in «پیتزا
+   جونیور (23 سانت)» under «پیتزا ها», «آلفردو(مرغ)» in «پاستاها و نودل», «برگر رایو» in «ساندویچ». A row fits a panel item when
+   every word of the row title is in the panel name and every word of the panel name is in the row title, its category or its
+   group. So «پیتزا فول چیز جونیور» fits only the junior row, «پاستا آلفردو با میگو» only «آلفردو(میگو)», and «شیک انبه» never
+   the hookah «انبه» (no «شیک» there). */
+function onlineFamily(name,list){const P=new Set(onTokens(name));if(!P.size)return[];
+ return list.filter(o=>{const T=onTokens(o.title);if(!T.length||!T.every(x=>P.has(x)))return false;const F=new Set([...T,...onTokens(o.category),...onTokens(o.group)]);return[...P].every(x=>F.has(x))})}
 function onlineSuggest(name,list){const a=new Set(onTokens(name));if(!a.size)return null;let best=null,second=0;
  for(const o of list){const b=new Set(onTokens(o.title));if(!b.size)continue;let c=0;a.forEach(x=>{if(b.has(x))c++});if(!c)continue;const score=c/(a.size+b.size-c)+(c===a.size&&c===b.size?1:0);if(!best||score>best.score){second=best?best.score:0;best={o,score}}else if(score>second)second=score}
  return best&&best.score>=0.34&&best.score>second?best.o:null}
-function onlinePricePlan(doc,online){const list=A(online).filter(o=>S(o.title)&&Z(o.priceToman)>0).map(o=>({title:S(o.title),priceToman:Math.round(Z(o.priceToman)),category:S(o.category),enabled:o.enabled!==false})),byKey=new Map;
- for(const o of list){const k=onKey(o.title);if(k&&!byKey.has(k))byKey.set(k,o)}
- const rows=A(doc?.menuItems).filter(m=>m.status!=='غیرفعال').map(m=>{const cur=Z(m.currentPriceToman),ex=byKey.get(onKey(m.name)),o=ex||onlineSuggest(m.name,list);
-  return{menuId:m.id,code:S(m.code),name:S(m.name),category:S(m.category),current:cur,kind:ex?'exact':o?'suggest':'none',title:o?.title||'',online:o?.priceToman||0,diff:o?o.priceToman-cur:0}});
- const used=new Set(rows.filter(r=>r.kind==='exact').map(r=>onKey(r.title)));
- return{rows,list,unused:list.filter(o=>!used.has(onKey(o.title))),summary:{items:rows.length,exact:rows.filter(r=>r.kind==='exact').length,exactChanged:rows.filter(r=>r.kind==='exact'&&r.diff).length,suggest:rows.filter(r=>r.kind==='suggest').length,none:rows.filter(r=>r.kind==='none').length}}}
+/* The same name can appear twice online with different prices (BL-099: «کاپوچینو» coffee 365 and «کاپوچینو» hookah 1450,
+   «سیمیت…» sandwich and breakfast). Each online row gets a unique `label` («name — category» when the name repeats) that the
+   form shows and picks by; a repeated name with different prices is never an «exact» match, only a suggestion to check. */
+function onlinePricePlan(doc,online){const list=A(online).filter(o=>S(o.title)&&Z(o.priceToman)>0).map(o=>({title:S(o.title),priceToman:Math.round(Z(o.priceToman)),category:S(o.category),group:S(o.group),enabled:o.enabled!==false})),byKey=new Map;
+ for(const o of list){const k=onKey(o.title);if(!k)continue;if(!byKey.has(k))byKey.set(k,[]);byKey.get(k).push(o)}
+ for(const g of byKey.values())g.forEach((o,i)=>{o.label=g.length>1?`${o.title} — ${o.category||'ردیف '+(i+1)}`:o.title});
+ const seenL=new Map;for(const o of list){const n=(seenL.get(o.label)||0)+1;seenL.set(o.label,n);if(n>1)o.label+=` (${n})`}
+ const rows=A(doc?.menuItems).filter(m=>m.status!=='غیرفعال').map(m=>{const cur=Z(m.currentPriceToman),ex=byKey.get(onKey(m.name))||[],g=ex.length?ex:onlineFamily(m.name,list),one=g.length&&g.every(o=>o.priceToman===g[0].priceToman);
+  const o=g.length?g[0]:onlineSuggest(m.name,list),kind=g.length&&one?(ex.length?'exact':'family'):o?'suggest':'none';
+  return{menuId:m.id,code:S(m.code),name:S(m.name),category:S(m.category),current:cur,kind,ambiguous:g.length>1&&!one,title:o?.label||'',onlineCategory:o?.category||'',online:o?.priceToman||0,diff:o?o.priceToman-cur:0}});
+ const used=new Set(rows.filter(r=>r.kind==='family').map(r=>r.title));for(const r of rows)if(r.kind==='exact')(byKey.get(onKey(r.name))||[]).forEach(o=>used.add(o.label));
+ return{rows,list,unused:list.filter(o=>!used.has(o.label)),summary:{items:rows.length,exact:rows.filter(r=>r.kind==='exact').length,exactChanged:rows.filter(r=>r.kind==='exact'&&r.diff).length,family:rows.filter(r=>r.kind==='family').length,familyChanged:rows.filter(r=>r.kind==='family'&&r.diff).length,suggest:rows.filter(r=>r.kind==='suggest').length,none:rows.filter(r=>r.kind==='none').length}}}
 // picks [{menuId, price, title}] — rows whose price already equals the pick are skipped, not an error
 function applyOnlinePrices(doc,ctx,{picks}){const out=[],same=[];const seen=new Set;
  for(const p of A(picks)){const id=S(p.menuId);if(seen.has(id))throw Error('یک آیتم دو بار انتخاب شده است');seen.add(id);const m=A(doc.menuItems).find(x=>x.id===id);if(!m)throw Error('آیتم منو پیدا نشد: '+id);

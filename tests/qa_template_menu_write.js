@@ -24,12 +24,27 @@ const ctx=()=>({actor:'qa-admin',at:new Date().toISOString(),reqId:'R'+Math.rand
  const online=[{title:'كافه  لاته',priceToman:380000},{title:'لاته سرد',priceToman:410000},{title:'چای',priceToman:150000},{title:'پیتزا',priceToman:900000}];
  const pl=MW.onlinePricePlan(d,online),r=id=>pl.rows.find(x=>x.menuId===id);
  ok(pl.rows.length===4&&r('M1').kind==='exact'&&r('M1').online===380000&&r('M1').diff===80000,'exact match ignores ك/ی and spacing; inactive items left out');
- ok(r('M2').kind==='suggest'&&r('M2').title==='لاته سرد'&&r('M3').kind==='none','Iced ↔ سرد is only a suggestion; no match stays empty');
+ ok(r('M2').kind==='family'&&r('M2').title==='لاته سرد'&&r('M3').kind==='none','Iced = سرد with the same words (BL-100); no match stays empty');
  ok(pl.summary.exactChanged===1&&pl.unused.some(o=>o.title==='پیتزا'),'summary and online items with no panel item');
  throws(()=>MW.applyOnlinePrices(d,ctx(),{picks:[{menuId:'M5',price:150000}]}),/قیمتی برای تغییر/,'nothing to change refused');
  throws(()=>MW.applyOnlinePrices(JSON.parse(JSON.stringify(d)),ctx(),{picks:[{menuId:'M1',price:380000},{menuId:'M1',price:380000}]}),/دو بار/,'same item twice refused');
  const c=ctx(),res=MW.applyOnlinePrices(d,c,{picks:[{menuId:'M1',price:380000,title:'كافه  لاته'},{menuId:'M2',price:410000,title:'لاته سرد'},{menuId:'M5',price:150000,title:'چای'}]});
  ok(res.changed.length===2&&res.same.length===1&&d.menuItems[1].currentPriceToman===410000&&d.priceHistory.length===2&&/منوی آنلاین/.test(d.priceHistory[0].notes)&&c.auditExtra.changed===2,'picked prices applied, each with a price-history row')}
+// BL-099: one name twice online with different prices (coffee vs hookah) — unique labels, never an exact match
+{const d={menuItems:[{id:'C',code:'806',name:'کاپوچینو',currentPriceToman:1450000,status:'فعال'},{id:'K',code:'1009',name:'چای کرک',currentPriceToman:320000,status:'فعال'}]};
+ const pl=MW.onlinePricePlan(d,[{title:'کاپوچینو',priceToman:365000,category:'قهوه ها'},{title:'کاپوچینو',priceToman:1450000,category:'قلیان'},{title:'چای کرک',priceToman:420000,category:'برپایه شیر'},{title:'چای کرک',priceToman:420000,category:'دمنوش و چایی'}]),r=id=>pl.rows.find(x=>x.menuId===id);
+ ok(new Set(pl.list.map(o=>o.label)).size===4&&pl.list[0].label==='کاپوچینو — قهوه ها','repeated names get «name — category» labels');
+ ok(r('C').kind==='suggest'&&r('C').ambiguous&&r('C').title==='کاپوچینو — قهوه ها'&&r('C').online===365000,'same name, different prices → suggestion (first online row), not exact');
+ ok(r('K').kind==='exact'&&!r('K').ambiguous&&r('K').diff===100000&&!pl.unused.some(o=>o.title==='چای کرک'),'same name, same price → still exact; both rows used')}
+// BL-100: one online item with sizes / kinds — its rows carry the size or kind in the category («پیتزا جونیور (23 سانت)») or in brackets
+{const G='پیتزا ها',on=[{title:'پیتزا فول چیز',priceToman:2100000,category:'پیتزا بزرگ (30 سانت)',group:G},{title:'فول چیز جونیور',priceToman:1300000,category:'پیتزا جونیور (23 سانت)',group:G},
+ {title:'آلفردو(مرغ)',priceToman:1390000,category:'پاستاها و نودل'},{title:'آلفردو(میگو)',priceToman:1550000,category:'پاستاها و نودل'},{title:'برگر رایو',priceToman:1650000,category:'ساندویچ'},{title:'انبه',priceToman:1450000,category:'قلیان'},{title:'پیتزا کارامل بیانکا جونیور',priceToman:790000,category:'پیتزا جونیور (23 سانت)',group:G}];
+ const its=[['F','پیتزا فول چیز',2000000],['J','پیتزا فول چیز جونیور',990000],['AM','پاستا آلفردو با مرغ',1390000],['AS','پاستا آلفردو با میگو',1500000],['A','پاستا آلفردو',1500000],['B','ساندویچ برگر رایو',1650000],['S','شیک انبه',400000],['K','پیتزای کارامل بیانکای جونیور',660000]];
+ const pl=MW.onlinePricePlan({menuItems:its.map(([id,name,p])=>({id,name,currentPriceToman:p,status:'فعال'}))},on),r=id=>pl.rows.find(x=>x.menuId===id);
+ ok(r('F').kind==='exact'&&r('F').online===2100000&&r('J').kind==='family'&&r('J').online===1300000&&r('J').onlineCategory==='پیتزا جونیور (23 سانت)','large and junior pizza each fit only their own size row');
+ ok(r('AM').kind==='family'&&r('AM').online===1390000&&r('AS').kind==='family'&&r('AS').online===1550000&&r('B').kind==='family'&&!r('B').diff,'«آلفردو(مرغ)» / «(میگو)» and «برگر رایو» in ساندویچ fit the panel names');
+ ok(r('A').kind!=='family'&&r('A').kind!=='exact'&&r('S').kind!=='family'&&r('K').kind==='family'&&r('K').online===790000,'«پاستا آلفردو» without the kind fits no single row; «شیک انبه» never the hookah; پیتزای/بیانکای = پیتزا/بیانکا');
+ ok(pl.summary.family===5&&pl.summary.familyChanged===3&&!pl.unused.some(o=>o.title==='فول چیز جونیور'),'summary counts the category matches; matched rows are not «unused»')}
 
 // 1. cost model = current panel menuMetrics
 let d=doc(),x=MW.metrics(d,d.menuItems[0]);
