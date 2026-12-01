@@ -178,7 +178,7 @@ function leaveForm(){const hr=PR()?.doc?.();if(!hr)return;const types=A(hr.lists
 
 /* ---------- render ---------- */
 /* ---------- closed storeroom (BL-087): the storekeeper records each issue to the bar or kitchen; a wrong one is voided by a manager ---------- */
-function issueView(){const g=dataGate();if(g)return g;const cs=window.InvWrite.closedStore(INV());if(!cs.enabled)return P.note('انبار بسته هنوز در پنل مدیریت فعال نشده است.','info');const u=me(),t=today();
+function issueView(){const g=dataGate();if(g)return g;const cs=window.InvWrite.closedStore(INV(),window.InvControl?.state?.raw?.pricing);if(!cs.enabled)return P.note('انبار بسته هنوز در پنل مدیریت فعال نشده است.','info');const u=me(),t=today();
  const mine=A(INV().inventoryMovements).filter(m=>m.movementType==='STORE_ISSUE'&&(m.createdByPersonnelId===u.personnelId||!m.createdByPersonnelId&&m.createdBy===u.name)).sort((a,b)=>S(b.createdAt).localeCompare(S(a.createdAt))).slice(0,40);
  const todayN=mine.filter(m=>E.D(m.date)===t&&m.status!=='void').length;
  return`<div class="card st-cta"><b>حوالهٔ خروج از انبار</b><small class="muted">هر بار که اقلام کنترلی از انبار بیرون می‌رود، همان لحظه ثبت کنید: چه چیزی، چقدر و برای کدام بخش (${esc(cs.sections.join('، '))}). ${fa(cs.itemIds.length)} قلم کنترلی است.</small><button class="btn btn-primary btn-lg" onclick="InvEntry.issue()">${P.ic('plus')}ثبت حواله</button>${todayN?`<small class="muted">امروز ${fa(todayN)} ردیف ثبت کرده‌اید.</small>`:''}</div>

@@ -135,6 +135,11 @@ app/
 - `InvWrite.editOpeningLine(doc,ctx,{date,itemId,quantity,unit,reason})`: اصلاح یا افزودن یک قلم در شمارش افتتاحیه (شرح در BUSINESS_RULES).
 - `inventory-real.js`: `posAt(date)` (حافظه به ازای مدل)، `countPointDates()`، `ledger(id,date)`، `openingEdit(date,id,then)`؛ `countLineEdit`، `countLineRemove` و `countForm({then})` گزینهٔ `then` گرفتند تا گردش بعد از ذخیره دوباره باز شود. probe: `tools/probes/item-ledger.js`.
 
+## انبار بسته برای همهٔ اقلام (BL-101)
+- `InvWrite.closedStore(doc,pricing)` و `closedStoreIds(doc,pricing,rule)`: حالت `all` فهرست کنترلی را از قاعده می‌سازد (بدون `pricing` همان `itemIds` ذخیره‌شده). `addIssues` با `ctx.pricing` می‌خواند؛ پنل (`CS()`) و اپ پرسنل (`issueView`) قیمت‌گذاری را می‌دهند.
+- `ReportCore.storeOnHand(inv,{date,itemIds,storePlaces,startDate})`: کارت «موجودی انبار اصلی — امروز» در `storeReal` (`storeOnHandCard`).
+- `petty-real.js`: `stockNote` در فرم هزینه. آزمون: `tests/qa_template_closed_store.js`؛ probe: `tools/probes/closed-store-all.js`.
+
 ## نسخهٔ فرمول اقلام آماده (BL-015)
 `InvEngine.prepAt(pricing,id,date)` فرمول نافذ یک تاریخ را برمی‌گرداند (قلم با `components`، `countUnit`، `baseOutputQuantity`، `version` و `versionId` همان نسخه). `build()` همین را در `recipeAt(mid,date)` به کار می‌برد (حافظهٔ موقت بر اساس سطرهای رسپی و شناسهٔ نسخه‌ها). `prepConvert(…,{history:true})` برای تاریخ‌های گذشته وضعیت «غیرفعال» را نادیده می‌گیرد. نوشتن: `MenuWrite.recordPrepVersion` (از `savePreparedItem` و `mergeIngredients`)؛ خواندن برای فرم: `MenuWrite.prepVersions`.
 
