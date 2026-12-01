@@ -56,4 +56,29 @@ ok(near(sp.storeValue,2000)&&sp.flags.length===0,'values; no flags');
  const o7=RC.storeOnHand(i5,{date:'1405/08/15',itemIds:['MEAT'],storePlaces:['انبار اصلی'],startDate:'1405/08/11'})[0];ok(o7.qty===null&&o7.flag==='noCount','counts before the start date are not a base');
  const i6=JSON.parse(JSON.stringify(i5));delete i6.stocktakes[1].lines[0].countParts;ok(RC.storeOnHand(i6,{date:'1405/08/15',itemIds:['MEAT'],storePlaces:['انبار اصلی']})[0].flag==='places','latest count without places: cannot split');
  const i7=JSON.parse(JSON.stringify(i5));i7.inventoryMovements.push({movementType:'STORE_ISSUE',ingredientId:'MEAT',date:'1405/08/15',quantity:20,status:'posted'});ok(RC.storeOnHand(i7,{date:'1405/08/15',itemIds:['MEAT'],storePlaces:['انبار اصلی']})[0].flag==='negative','negative flagged')}
+// BL-104: beverage «ورودی روز» follows the storeroom issues, whatever the order of entry
+{const pr3={ingredients:[...pricing.ingredients,{id:'COLA',name:'کوکا',recipeUnit:'عدد',status:'فعال'},{id:'FANTA',name:'فانتا',recipeUnit:'عدد',status:'فعال'}]};
+ const c3=()=>({...ctx(),pricing:pr3}),i8=JSON.parse(JSON.stringify(inv));i8.inventoryMovements=[];W.saveClosedStore(i8,c3(),{enabled:true,startDate:'1405/08/01',mode:'list',itemIds:['COLA','FANTA'],storePlaces:['انبار اصلی']});
+ const line=(id,inflow)=>({ingredientId:id,itemNameSnapshot:id,morningUpper:5,morningLower:10,inflow,nonSale:0,nightUpper:4,nightLower:20,sales:3});
+ i8.beverageDailyControls=[{id:'B1',date:'1405/08/20',status:'posted',lines:[line('COLA',null),line('FANTA',12)]},{id:'B2',date:'1405/08/21',status:'posted',lines:[line('COLA',null)]}];
+ const L=(d,id)=>i8.beverageDailyControls.find(r=>r.date===d).lines.find(l=>l.ingredientId===id);
+ // night count saved first with an empty inflow; the issue is recorded the next morning with last night's date
+ const o1=W.addIssues(i8,c3(),{date:'1405/08/20',section:'بار',lines:[{itemId:'COLA',quantity:24},{itemId:'FANTA',quantity:6}]});
+ ok(L('1405/08/20','COLA').inflow===24&&L('1405/08/20','COLA').inflowIssueQty===24&&o1.bev.length===1,'empty inflow filled from the late issue (24)');
+ ok(L('1405/08/20','FANTA').inflow===12,'a different typed number (12) is kept');
+ ok(L('1405/08/21','COLA').inflow===null,'another day untouched');
+ ok(i8.beverageDailyControls[0].revisions?.length===1&&i8.beverageDailyControls[0].revisions[0].line.inflow===null,'old line kept in revisions');
+ W.addIssues(i8,c3(),{date:'1405/08/20',section:'بار',lines:[{itemId:'COLA',quantity:6}]});ok(L('1405/08/20','COLA').inflow===30,'a second issue the same day adds up (30)');
+ // a value the table pre-filled (equal to the issues, no marker) follows the next issue too
+ W.addIssues(i8,c3(),{date:'1405/08/21',section:'بار',lines:[{itemId:'COLA',quantity:12}]});
+ const l21=L('1405/08/21','COLA');l21.inflow=12;delete l21.inflowIssueQty;W.addIssues(i8,c3(),{date:'1405/08/21',section:'بار',lines:[{itemId:'COLA',quantity:12}]});ok(L('1405/08/21','COLA').inflow===24,'pre-filled value equal to the issues follows (12 → 24)');
+ // staff changes the synced value by hand: kept afterwards
+ L('1405/08/20','COLA').inflow=28;W.addIssues(i8,c3(),{date:'1405/08/20',section:'بار',lines:[{itemId:'COLA',quantity:2}]});ok(L('1405/08/20','COLA').inflow===28,'hand-changed value is not overwritten');
+ // void: a synced line goes back to the remaining issues, then to empty
+ const i9=JSON.parse(JSON.stringify(i8));i9.beverageDailyControls[0].lines[0]=line('COLA',null);i9.inventoryMovements=[];const a9=W.addIssues(i9,c3(),{date:'1405/08/20',section:'بار',lines:[{itemId:'COLA',quantity:10}]}),b9=W.addIssues(i9,c3(),{date:'1405/08/20',section:'بار',lines:[{itemId:'COLA',quantity:5}]});
+ const L9=()=>i9.beverageDailyControls[0].lines[0];ok(L9().inflow===15,'15 from two issues');W.voidIssue(i9,c3(),{id:b9.ids[0],reason:'اشتباه'});ok(L9().inflow===10,'void → 10');W.voidIssue(i9,c3(),{id:a9.ids[0],reason:'اشتباه'});ok(L9().inflow===null&&L9().inflowIssueQty===undefined,'void all → empty again');
+ // beverage saved after the issue with an empty inflow (single-item form): the follow-up sync completes it
+ const i10=JSON.parse(JSON.stringify(i9));i10.inventoryMovements=[];W.addIssues(i10,c3(),{date:'1405/08/22',section:'بار',lines:[{itemId:'FANTA',quantity:8}]});i10.beverageDailyControls.push({id:'B3',date:'1405/08/22',status:'posted',lines:[line('FANTA',null)]});
+ const s10=W.syncBevInflow(i10,c3(),{dates:['1405/08/22']});ok(s10.length===1&&i10.beverageDailyControls[2].lines[0].inflow===8,'later beverage save completed (8)');ok(W.syncBevInflow(i10,c3(),{dates:['1405/08/22']}).length===0,'second run: nothing to do');
+ const i11=JSON.parse(JSON.stringify(i10));i11.beverageDailyControls[2].status='void';i11.beverageDailyControls[2].lines[0].inflow=null;ok(W.syncBevInflow(i11,c3(),{dates:['1405/08/22']}).length===0,'void beverage record untouched')}
 console.log(`qa_template_closed_store:${pass} passed, ${fail} failed`);process.exit(fail?1:0);

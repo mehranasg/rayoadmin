@@ -521,14 +521,31 @@ function saveClosedStore(doc,ctx,x){const before=clone(doc.settings?.closedStore
 function addIssues(doc,ctx,{date,section,lines,note,personnelId}){date=D(date);checkDate(doc,date,'تاریخ حواله');const cs=closedStore(doc,ctx.pricing);if(!cs.enabled)throw Error('انبار بسته در تنظیمات انبار فعال نیست');
  if(cs.startDate&&date<cs.startDate)throw Error('تاریخ حواله قبل از شروع انبار بسته ('+cs.startDate+') است');section=S(section);if(!section)throw Error('بخش تحویل‌گیرنده را انتخاب کنید');
  const ctl=new Set(cs.itemIds),rows=receiptLines(ctx.pricing,lines);if(!rows.length)throw Error('حداقل یک ردیف لازم است');for(const x of rows)if(!ctl.has(x.i.id))throw Error('«'+x.i.name+'» قلم کنترلی نیست؛ حواله فقط برای اقلام کنترلی است (تنظیمات انبار)');
- const l=mainLocation(doc);doc.inventoryMovements=A(doc.inventoryMovements);const ids=[];
+ const prev=prevIssued(doc,rows.map(x=>[date,x.i.id])),l=mainLocation(doc);doc.inventoryMovements=A(doc.inventoryMovements);const ids=[];
  rows.forEach((x,k)=>{const id='ISS-'+ctx.reqId+'-'+(k+1);ids.push(id);doc.inventoryMovements.push({id,requestId:ctx.reqId,batchId:'ISSB-'+ctx.reqId,date,time:'',movementType:'STORE_ISSUE',ingredientId:x.i.id,quantity:x.quantity,entryQuantity:x.entryQuantity,entryUnit:x.unit.name,entryUnitFactor:x.unit.factor,fromLocationId:l?.id||'LOC-MAIN',toLocationId:'PRODUCTION',section,reasonCode:'STORE_ISSUE',referenceType:'storeIssue',referenceId:'ISSB-'+ctx.reqId,sourceKey:'issue:'+id,status:'posted',unitSnapshot:unitName(x.i),itemNameSnapshot:x.i.name,itemCodeSnapshot:x.i.code||'',notes:S(x.note)||S(note),createdAt:ctx.at,createdBy:ctx.actor,...(S(personnelId)?{createdByPersonnelId:S(personnelId)}:{})})});
- ctx.auditExtra={date,section,count:ids.length};return{ids,count:ids.length}}
+ const bev=syncBevInflow(doc,ctx,{dates:[date],prev});ctx.auditExtra={date,section,count:ids.length,...(bev.length?{beverageInflow:bev}:{})};return{ids,count:ids.length,bev}}
 // what the storekeeper issued of one item on one day (not void), base unit; null = no issue that day. The daily beverage
 // control shows it as the fridges' «ورودی روز» (beverage-control.js stays the legacy copy; the panel fills it, BL-087)
 function issuedOn(doc,date,itemId){let q=0,k=0;for(const m of A(doc?.inventoryMovements))if(m&&m.movementType==='STORE_ISSUE'&&m.status!=='void'&&!m.isArchived&&S(m.ingredientId)===S(itemId)&&D(m.date)===D(date)){q+=N(m.quantity);k++}return k?Math.round(q*1000)/1000:null}
 function voidIssue(doc,ctx,{id,reason}){reason=S(reason);if(!reason)throw Error('علت ابطال لازم است');const m=A(doc.inventoryMovements).find(x=>x.id===id&&x.movementType==='STORE_ISSUE');if(!m)throw Error('حواله پیدا نشد');if(m.status==='void')throw Error('این حواله قبلاً باطل شده است');
- const c=closedPeriod(doc,D(m.date));if(c)throw Error('دورهٔ '+(c.from||'')+' تا '+c.to+' بسته است');ctx.auditExtra={entityId:id,before:clone(m),reason};Object.assign(m,{status:'void',voidReason:reason,voidedAt:ctx.at,voidedBy:ctx.actor});return m}
+ const c=closedPeriod(doc,D(m.date));if(c)throw Error('دورهٔ '+(c.from||'')+' تا '+c.to+' بسته است');const before=clone(m),prev=prevIssued(doc,[[m.date,S(m.ingredientId)]]);Object.assign(m,{status:'void',voidReason:reason,voidedAt:ctx.at,voidedBy:ctx.actor});const bev=syncBevInflow(doc,ctx,{dates:[D(m.date)],prev});ctx.auditExtra={entityId:id,before,reason,...(bev.length?{beverageInflow:bev}:{})};return m}
+
+/* beverage «ورودی روز» follows the storeroom issues (BL-104): what left the storeroom for a beverage that day is what went
+   into the fridges. A line follows when its inflow is empty, still equals the value last taken from the issues
+   (inflowIssueQty), or equals the day's issues before this change (prev: Map 'date|item' → quantity, e.g. a value the
+   table pre-filled). A different number typed by staff is kept (the table shows both). The old line goes to the record's
+   revisions; each change is returned for the audit row. Order of entry does not matter: an issue saved later (night,
+   next morning) updates the saved record, and a beverage save with an empty inflow is completed by syncBevInflow too. */
+function syncBevInflow(doc,ctx,{dates,prev}={}){const want=dates?new Set(A(dates).map(D)):null,out=[],eq=(a,b)=>Math.abs(N(a)-N(b))<1e-9;
+ for(const rec of A(doc.beverageDailyControls)){if(!rec||rec.status==='void')continue;const d=D(rec.date);if(!d||want&&!want.has(d))continue;
+  rec.lines=A(rec.lines);rec.lines.forEach((l,k)=>{if(!l||!S(l.ingredientId))return;const iss=issuedOn(doc,d,l.ingredientId),cur=l.inflow,empty=cur===null||cur===undefined||cur==='',key=d+'|'+l.ingredientId,was=prev&&prev.has(key)?prev.get(key):undefined;
+   const synced=l.inflowIssueQty!==undefined&&l.inflowIssueQty!==null&&!empty&&eq(cur,l.inflowIssueQty),follows=empty||synced||(was!==undefined&&was!==null&&!empty&&eq(cur,was));
+   if(!follows)return;if(iss===null){if(!synced)return}else if(!empty&&eq(cur,iss)&&eq(l.inflowIssueQty,iss))return;
+   const next={...l,inflow:iss,updatedAt:ctx.at};if(iss===null){delete next.inflowIssueQty;delete next.inflowFromIssuesAt}else{next.inflowIssueQty=iss;next.inflowFromIssuesAt=ctx.at}
+   rec.revisions=[...A(rec.revisions),{kind:'line',ingredientId:l.ingredientId,line:clone(l),replacedAt:ctx.at,replacedBy:'حوالهٔ انبار ('+S(ctx.actor)+')'}].slice(-100);rec.lines[k]=next;
+   out.push({date:d,itemId:l.ingredientId,name:S(l.itemNameSnapshot),from:empty?null:N(cur),to:iss})})}
+ return out}
+const prevIssued=(doc,pairs)=>new Map(pairs.map(([d,id])=>[D(d)+'|'+id,issuedOn(doc,d,id)]));
 
 /* ---------- base unit change with conversion (owner, BL-095; catalog side MenuWrite.changeBaseUnit) ----------
    Saved before the catalog. Every inventory record of the item written in the old base unit (oldLabels: the base and its
@@ -556,6 +573,6 @@ function changeBaseUnitStock(doc,ctx,{id,from,to,k,oldLabels,changeId}){k=Number
  for(const t of A(doc.trackedIngredients)){if(t.ingredientId!==id)continue;mul(t,['initialStock','reorderPoint','targetStock']);c.tracked++}
  doc.unitChanges.push({id:changeId,ingredientId:id,from,to,k,at:ctx.at,by:ctx.actor,counts:c});ctx.auditExtra={entityId:id,from,to,k,changeId,counts:c};return{skipped:false,counts:c}}
 
-window.InvWrite={issuedOn,closedStore,closedStoreIds,saveClosedStore,addIssues,voidIssue,changeBaseUnitStock,ownLevel,editOpeningLine,startFreshPlan,startFresh,startFreshPrices,startFreshRollbackPlan,rollbackStartFresh,rollbackStartFreshPrices,resetCountsPlan,resetCounts,rollbackResetCounts,lastSetupOp:lastOp,COUNT_PLACES,countPlaces,saveCountPlaces,mergeStock,stdUnits,CYCLE_DEF,cycleSettings,saveCycleSettings,abcClasses,lastCountDates,cycleDue,suggestReorder,saveDayCheck,DAY_NONE_KEYS,useUnitOf,countUnitOf,smallestUnit,toBase,REVIEW_LABELS,hasVariance,countLinesOf,countMetrics,reviewOf,reviewCountLine,lastClosure,closeCount,reopenCount,removeZeroCountLines,removeCountLine,LEVELS,levelOf,saveControlLevels,saveFryerSettings,saveReorderPoints,EVENT_LABELS,AUTH_TYPES,SHIFTS,state,canonical,content,uid,unitsOf,unitName,stockItem,trackedItems,purchaseUnitsOf,mainLocation,closedPeriod,oilSettings,countInfo,receiptWarnings,receiptLines,
+window.InvWrite={issuedOn,syncBevInflow,closedStore,closedStoreIds,saveClosedStore,addIssues,voidIssue,changeBaseUnitStock,ownLevel,editOpeningLine,startFreshPlan,startFresh,startFreshPrices,startFreshRollbackPlan,rollbackStartFresh,rollbackStartFreshPrices,resetCountsPlan,resetCounts,rollbackResetCounts,lastSetupOp:lastOp,COUNT_PLACES,countPlaces,saveCountPlaces,mergeStock,stdUnits,CYCLE_DEF,cycleSettings,saveCycleSettings,abcClasses,lastCountDates,cycleDue,suggestReorder,saveDayCheck,DAY_NONE_KEYS,useUnitOf,countUnitOf,smallestUnit,toBase,REVIEW_LABELS,hasVariance,countLinesOf,countMetrics,reviewOf,reviewCountLine,lastClosure,closeCount,reopenCount,removeZeroCountLines,removeCountLine,LEVELS,levelOf,saveControlLevels,saveFryerSettings,saveReorderPoints,EVENT_LABELS,AUTH_TYPES,SHIFTS,state,canonical,content,uid,unitsOf,unitName,stockItem,trackedItems,purchaseUnitsOf,mainLocation,closedPeriod,oilSettings,countInfo,receiptWarnings,receiptLines,
  addReceipts,voidReceipt,editReceipt,addEvent,voidEvent,editEvent,voidCountDate,addOilChange,addCount,findEvent,edit,affectedFrom,recalcCounts,zeroFillPlan,zeroFill,lastZeroFill,zeroFillRollbackPlan,zeroFillRollback,saveBeverageItems,paymentOptions,savePaymentOptions};
 })();

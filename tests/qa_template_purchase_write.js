@@ -44,7 +44,7 @@ throws(()=>PW.voidInvoice(I,ctx(),{id:row.id,reason:''}),/علت/,'void reason r
 // 2b. the only invoice voided → back to the latest valid history price; invoice package used for menu cost
 {const I3=inv(),P3=pr();P3.ingredientPriceHistory.push({id:'IPH-M',ingredientId:'ING-1',date:day(20),priceToman:380000,packageQuantity:1,source:'manual',createdAt:'2026-01-01'});
  const r3=PW.addInvoice(I3,ctx(),{supplierId:'SUP-1',number:'P2',date:day(2),status:'finalized',lines:[{itemId:'ING-1',quantity:1,packageQuantity:2,unitPrice:900000,updateCatalogPrice:true}]},{pricing:P3,suppliers:sup});PW.syncInvoicePrices(P3,I3,r3);
- const j=P3.ingredients[0];ok(j.lastPurchasePriceToman===900000&&window.MenuWrite.unitCost(j,P3).v===450000&&window.MenuWrite.unitCost(j).v===900000,'menu cost uses the invoice package (2 kg for 900,000 → 450,000 per kg)');
+ const j=P3.ingredients[0];ok(j.lastPurchasePriceToman===450000&&window.MenuWrite.unitCost(j,P3).v===450000&&window.MenuWrite.unitCost(j).v===450000,'catalog price converted to the item package (BL-103): 2 kg for 900,000 → 450,000 per kg, with or without the history');
  PW.voidInvoice(I3,ctx(),{id:r3.id,reason:'x'});PW.syncInvoicePrices(P3,I3,r3);
  ok(j.lastPurchasePriceToman===380000&&j.lastPurchaseSource==='manual'&&j.lastPurchaseInvoiceId===''&&window.MenuWrite.unitCost(j,P3).v===380000,'voiding the only invoice restores the previous valid price')}
 

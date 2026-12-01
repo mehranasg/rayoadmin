@@ -177,6 +177,9 @@ function addQuickInvoice(inv,ctx,{supplierId,number,date,amount,notes,settlement
 function nearDuplicate(inv,{supplierId,date,amount}){const t=NUM(amount);return A(inv.purchaseInvoices).find(x=>x.supplierId===supplierId&&x.status!=='void'&&x.date===D(date)&&Math.abs(Z(x.totalToman)-t)<1)||null}
 
 /* ---------- pricing sync (js/42 syncInvoicePrices), pricing document ---------- */
+/* the catalog price is for the item's own package (ingredient.packageQuantity); an invoice line has its own package, so its
+   unit price is converted (BL-103: e.g. a tray of 180 eggs must not become the price of «1 egg") */
+const packPrice=(line,ing)=>Math.round(Z(line.unitPrice)/Z(line.packageQuantity)*(Z(ing?.packageQuantity)||1)*100)/100;
 const priceKey=x=>`${S(x.date)}|${S(x.createdAt)}|${S(x.sourceId||x.id)}`;
 function effectiveLines(inv,ingredientId,excludeId){return A(inv?.purchaseInvoices).filter(x=>x.id!==excludeId&&isFinal(x)&&x.isTest!==true&&x.seed!==true).flatMap(x=>docLines(x).slice().reverse().filter(l=>l.updateCatalogPrice!==false&&l.ingredientId===ingredientId&&Z(l.unitPrice)>0&&Z(l.packageQuantity)>0).map(l=>({invoice:x,line:l,key:priceKey({date:x.date,createdAt:x.updatedAt||x.createdAt,sourceId:x.id})})))}
 function syncInvoicePrices(pr,inv,invoice){const affected=new Set(docLines(invoice).filter(l=>l.updateCatalogPrice!==false).map(l=>l.ingredientId));pr.ingredientPriceHistory=A(pr.ingredientPriceHistory);
@@ -185,7 +188,7 @@ function syncInvoicePrices(pr,inv,invoice){const affected=new Set(docLines(invoi
  const changed=[];for(const id of affected){const ing=A(pr.ingredients).find(i=>i.id===id);if(!ing)continue;const own=isFinal(invoice)?docLines(invoice).slice().reverse().filter(l=>l.updateCatalogPrice!==false&&l.ingredientId===id&&Z(l.unitPrice)>0&&Z(l.packageQuantity)>0).map(l=>({invoice,line:l,key:priceKey({date:invoice.date,createdAt:invoice.updatedAt||invoice.createdAt,sourceId:invoice.id})})):[];
   const latest=effectiveLines(inv,id,invoice.id).concat(own).sort((a,b)=>b.key.localeCompare(a.key))[0];
   const before={lastPurchasePriceToman:ing.lastPurchasePriceToman,lastPurchaseDate:ing.lastPurchaseDate,lastPurchaseSource:ing.lastPurchaseSource,lastPurchaseInvoiceId:ing.lastPurchaseInvoiceId};
-  if(latest){changed.push({id,before});Object.assign(ing,{lastPurchasePriceToman:Z(latest.line.unitPrice),latestPriceToman:Z(latest.line.unitPrice),lastPurchaseDate:latest.invoice.date,lastPurchaseSupplierId:latest.invoice.supplierId,lastPurchaseSource:'supplierInvoice',lastPurchaseInvoiceId:latest.invoice.id})}
+  if(latest){changed.push({id,before});const pp=packPrice(latest.line,ing);Object.assign(ing,{lastPurchasePriceToman:pp,latestPriceToman:pp,lastPurchaseDate:latest.invoice.date,lastPurchaseSupplierId:latest.invoice.supplierId,lastPurchaseSource:'supplierInvoice',lastPurchaseInvoiceId:latest.invoice.id})}
   // no valid invoice left and the catalog still points at this (voided) invoice: go back to the latest valid price
   // history row (manual, stocktake or invoice), converted to the ingredient's own package. (The current panel leaves the
   // voided price in place here.)
@@ -195,6 +198,21 @@ function syncInvoicePrices(pr,inv,invoice){const affected=new Set(docLines(invoi
    else{const log=A(pr.changeLog).find(r=>r.action==='INVOICE_PRICES_APPLIED'&&r.invoiceId===invoice.id&&A(r.before).some(b=>b.id===id)),b=log&&A(log.before).find(b=>b.id===id)?.before;
     if(b){changed.push({id,before});Object.assign(ing,{lastPurchasePriceToman:b.lastPurchasePriceToman,latestPriceToman:b.lastPurchasePriceToman,lastPurchaseDate:b.lastPurchaseDate||'',lastPurchaseSource:b.lastPurchaseSource||'',lastPurchaseInvoiceId:b.lastPurchaseInvoiceId||''})}}}}
  return changed}
+/* repair of catalog prices written before BL-103: items whose last purchase is an invoice line in another package.
+   plan = preview rows; fix = owner action (operation kept in pricing.catalogPriceFixes with before / after); rollback puts
+   back the earlier values of the last fix where the price is still the fixed one. */
+function invoicePricePlan(pr,inv){const invs=new Map(A(inv?.purchaseInvoices).map(x=>[x.id,x])),out=[];
+ for(const ing of A(pr?.ingredients)){if(ing.lastPurchaseSource!=='supplierInvoice'||!S(ing.lastPurchaseInvoiceId))continue;const x=invs.get(ing.lastPurchaseInvoiceId);if(!x||!isFinal(x))continue;
+  const l=docLines(x).slice().reverse().find(l=>l.ingredientId===ing.id&&Z(l.unitPrice)>0&&Z(l.packageQuantity)>0);if(!l)continue;const correct=packPrice(l,ing),cur=Z(ing.lastPurchasePriceToman);
+  if(Math.abs(cur-correct)<=0.5)continue;out.push({id:ing.id,name:S(ing.name),code:S(ing.code),pack:Z(ing.packageQuantity)||1,purchaseUnit:S(ing.purchaseUnit),recipeUnit:S(ing.recipeUnit),current:cur,correct,invoiceId:x.id,invoiceNumber:S(x.invoiceNumber||x.number),invoiceDate:S(x.date),linePack:Z(l.packageQuantity),linePrice:Z(l.unitPrice),lineUnit:S(l.purchaseUnit)})}
+ return out.sort((a,b)=>String(a.name).localeCompare(String(b.name),'fa'))}
+function fixInvoicePrices(pr,ctx,{inv,ids,reason}){reason=S(reason);if(!reason)throw Error('علت لازم است');const want=ids?new Set(A(ids)):null,plan=invoicePricePlan(pr,inv).filter(x=>!want||want.has(x.id));if(!plan.length)throw Error('قیمتی برای اصلاح نیست');
+ const rows=[];for(const x of plan){const ing=A(pr.ingredients).find(i=>i.id===x.id);rows.push({id:x.id,name:x.name,before:{lastPurchasePriceToman:ing.lastPurchasePriceToman,latestPriceToman:ing.latestPriceToman},after:{lastPurchasePriceToman:x.correct,latestPriceToman:x.correct},invoiceId:x.invoiceId});Object.assign(ing,{lastPurchasePriceToman:x.correct,latestPriceToman:x.correct})}
+ const op={id:'CPF-'+ctx.reqId,at:ctx.at,by:ctx.actor,reason,rows};pr.catalogPriceFixes=A(pr.catalogPriceFixes);pr.catalogPriceFixes.push(op);ctx.auditExtra={entityId:op.id,count:rows.length,reason};return{id:op.id,count:rows.length}}
+const lastPriceFix=pr=>A(pr?.catalogPriceFixes).filter(o=>!o.rolledBackAt).at(-1)||null;
+function rollbackInvoicePriceFix(pr,ctx,{reason}){reason=S(reason);if(!reason)throw Error('علت لازم است');const op=lastPriceFix(pr);if(!op)throw Error('اصلاحی برای بازگرداندن نیست');let n=0,kept=0;
+ for(const r of A(op.rows)){const ing=A(pr.ingredients).find(i=>i.id===r.id);if(!ing)continue;if(Math.abs(Z(ing.lastPurchasePriceToman)-Z(r.after.lastPurchasePriceToman))>0.5){kept++;continue}Object.assign(ing,r.before);n++}
+ Object.assign(op,{rolledBackAt:ctx.at,rolledBackBy:ctx.actor,rollbackReason:reason,rolledBack:n,keptNewer:kept});ctx.auditExtra={entityId:op.id,count:n,kept,reason};return{id:op.id,count:n,kept}}
 function markPricing(inv,ctx,{id,ok,error}){const x=A(inv.purchaseInvoices).find(i=>i.id===id);if(!x)throw Error('فاکتور پیدا نشد');if(ok){x.pricingSyncStatus='synced';x.pricingSyncedAt=ctx.at;delete x.pricingSyncError}else{x.pricingSyncStatus='failed';x.pricingSyncError=S(error)}ctx.auditExtra={entityId:id};return x}
 
 /* ---------- void (js/42 cancelPurchaseDocument) ---------- */
@@ -339,5 +357,5 @@ function saveSupplierItems(doc,ctx,{supplierId,ingredientIds,primaryIds},{pricin
  for(const id of prim)for(const r of doc.supplierItems)if(r.supplierCode!==s.code&&r.isPrimary==='بله'&&relIngredient(r,ings)?.id===id){r.isPrimary='خیر';r.updatedAt=ctx.at}
  ctx.auditExtra={supplierId,added,removed,total:want.size};return{added,removed,total:want.size}}
 
-window.PurchaseWrite={mergedTarget,mergedPick,payPlace,pettyOptions,invoicesWithItem,itemInvoiceCounts,itemFamily,stockPlan,dueDate,STOCK_MODES,purchaseTree,debtSeries,SUP_LISTS,saveSupplierLists,parseSupplierSheets,applySupplierRows,SUP_FIELDS,CHANNELS,nextSupplierCode,supplierNameDuplicate,saveSupplier,archiveSupplier,supplierItems,saveSupplierItems,editInvoice,editPayment,addOrder,trackOrder,ORDER_STATUS,TRACK_STATUS,DEBT_TYPES,rawAccountPosition,closedPeriodOn,addDirectDebt,voidDirectDebt,paymentDirections,paymentSign,invoiceRemaining,addPayment,voidPayment,PAYMENT_METHODS,normalizeName,supplierName,isFinal,invoiceTotal,invoicePaid,supplierAccount,paymentLocations,procurementCatalog,previousPackPrice,buildLines,addInvoice,addQuickInvoice,nearDuplicate,syncInvoicePrices,markPricing,voidInvoice,NUM};
+window.PurchaseWrite={packPrice,invoicePricePlan,fixInvoicePrices,rollbackInvoicePriceFix,lastPriceFix,mergedTarget,mergedPick,payPlace,pettyOptions,invoicesWithItem,itemInvoiceCounts,itemFamily,stockPlan,dueDate,STOCK_MODES,purchaseTree,debtSeries,SUP_LISTS,saveSupplierLists,parseSupplierSheets,applySupplierRows,SUP_FIELDS,CHANNELS,nextSupplierCode,supplierNameDuplicate,saveSupplier,archiveSupplier,supplierItems,saveSupplierItems,editInvoice,editPayment,addOrder,trackOrder,ORDER_STATUS,TRACK_STATUS,DEBT_TYPES,rawAccountPosition,closedPeriodOn,addDirectDebt,voidDirectDebt,paymentDirections,paymentSign,invoiceRemaining,addPayment,voidPayment,PAYMENT_METHODS,normalizeName,supplierName,isFinal,invoiceTotal,invoicePaid,supplierAccount,paymentLocations,procurementCatalog,previousPackPrice,buildLines,addInvoice,addQuickInvoice,nearDuplicate,syncInvoicePrices,markPricing,voidInvoice,NUM};
 })();

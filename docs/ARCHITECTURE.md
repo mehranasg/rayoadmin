@@ -135,6 +135,11 @@ app/
 - `InvWrite.editOpeningLine(doc,ctx,{date,itemId,quantity,unit,reason})`: اصلاح یا افزودن یک قلم در شمارش افتتاحیه (شرح در BUSINESS_RULES).
 - `inventory-real.js`: `posAt(date)` (حافظه به ازای مدل)، `countPointDates()`، `ledger(id,date)`، `openingEdit(date,id,then)`؛ `countLineEdit`، `countLineRemove` و `countForm({then})` گزینهٔ `then` گرفتند تا گردش بعد از ذخیره دوباره باز شود. probe: `tools/probes/item-ledger.js`.
 
+## قیمت فاکتور، ورودی نوشیدنی و حوالهٔ دیرثبت (BL-103 تا BL-105)
+- `purchase-write.js`: `packPrice` در `syncInvoicePrices`؛ `invoicePricePlan`، `fixInvoicePrices`، `rollbackInvoicePriceFix`، `lastPriceFix`. `catalog-real.js`: `priceFixNote`، `CatalogReal.priceFix/priceFixBack`. `purchase-real.js`: ردیف هم‌قیمت `data-same` ← `updateCatalogPrice:true`.
+- `inventory-write.js`: `syncBevInflow(doc,ctx,{dates,prev})` از `addIssues` و `voidIssue`؛ `inventory-real.js`: `bevFollow` در `bevCfg.onSaved` (ذخیرهٔ دوم)، رنگ تفاوت در `bevPrefill`، `issueWhen`/`issueWhenMount` در فرم حواله، ستون «زمان ثبت».
+- آزمون: `qa_template_invoice_price_pack.js`، `qa_template_closed_store.js`؛ probe: `tools/probes/price-bev-issue.js`.
+
 ## انبار بسته برای همهٔ اقلام (BL-101)
 - `InvWrite.closedStore(doc,pricing)` و `closedStoreIds(doc,pricing,rule)`: حالت `all` فهرست کنترلی را از قاعده می‌سازد (بدون `pricing` همان `itemIds` ذخیره‌شده). `addIssues` با `ctx.pricing` می‌خواند؛ پنل (`CS()`) و اپ پرسنل (`issueView`) قیمت‌گذاری را می‌دهند.
 - `ReportCore.storeOnHand(inv,{date,itemIds,storePlaces,startDate})`: کارت «موجودی انبار اصلی — امروز» در `storeReal` (`storeOnHandCard`).
