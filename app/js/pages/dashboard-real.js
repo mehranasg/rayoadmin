@@ -31,9 +31,13 @@ function months(){const k=String(R().inventory?.meta?.updatedAt||'')+'|'+String(
   const [y,mo]=k.split('/').map(Number),staff=hr?A(hr.payments).filter(p=>p.salaryYear?Z(p.salaryYear)===y&&Z(p.salaryMonth)===mo:monthOf(p.date)===k).reduce((s,p)=>s+Z(p.amount),0)+A(hr.monthlySettlements).filter(x=>Z(x.year)===y&&Z(x.month)===mo).reduce((s,x)=>s+Z(x.total),0):null;
   const tips=hr?A(hr.tipGroups).filter(g=>monthOf(g.receiveDate)===k).reduce((s,g)=>s+Z(g.totalAmount),0):null;
   return{k,label:E.monthLabel(k),days,cashDays,salesSource:src,sales,itemSales,cash,std:calStd(rg),waste:a?a.calTot.waste+a.calTot.staff:null,wasteOnly:a?a.calTot.waste:null,staffUse:a?a.calTot.staff:null,receipts:a?a.calTot.receipt:null,variance:a?a.tot.variance:null,coverage:a?a.coverage:0,counted:a?a.counted:0,noRecipeAmt:a?A(a.issues).filter(i=>i.type==='noRecipe').reduce((t,i)=>t+Z(i.amount),0):0,purchases,staff,tips,
-   variance0:a&&a.coverage>0?a.tot.variance:null,open:a?a.tot.open:null,close:a?a.tot.close:null}});
+   variance0:a&&a.coverage>0?a.tot.variance:null,open:a?a.tot.open:null,close:a?a.tot.close:null,matQ:a?matQ(a):null}});
  cache={key:k,months:out};return out}
 const SRC={cash:'گزارش صندوق',items:'فایل فروش آیتم‌ها'};
+/* BL-108: what can make the material cost of a month unreliable (ReportCore.materialCheck): sales-file days, counts that
+   open before the month (their window carries earlier months' use), counts probably typed in grams for a kg item */
+function matQ(a){const it=A(a.items).filter(r=>!r.parked&&r.varianceV!==null),old=it.filter(r=>r.flags.has('openOld')),sc=A(a.issues).filter(i=>i.type==='suspectCount').sort((x,y)=>Math.abs(Z(y.impact))-Math.abs(Z(x.impact)));
+ return{days:a.days,salesDays:Math.round(Z(a.coverage)*a.days),openOld:old.length,openOldV:old.reduce((s,r)=>s+r.varianceV,0),openFrom:old.map(r=>r.openPt?.date||'').filter(Boolean).sort()[0]||'',suspect:sc.length,suspectV:sc.reduce((s,i)=>s+Math.abs(Z(i.impact)),0),suspectNames:sc.slice(0,3).map(i=>i.name)}}
 // standard material cost of the sales inside the calendar month: each file's sales spread evenly over its days, recipe
 // of each day × cost of that day (same per-day rule as the inventory engine; fryer oil after the oil log is excluded)
 function calStd(rg){const m=M(),a0=E.CAL.i(rg.from),b0=E.CAL.i(rg.to);let sum=0,any=false;for(const s of m.sales)for(const l of A(s.lines)){const ld=l.date?E.CAL.i(l.date):null,a=ld??s.a,b=ld??s.b,lo=Math.max(a,a0),hi=Math.min(b,b0);if(hi<lo)continue;const share=Z(l.quantity)/(b-a+1);

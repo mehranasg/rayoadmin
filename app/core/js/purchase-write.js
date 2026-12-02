@@ -138,10 +138,15 @@ function postStock(inv,ctx,invoice,pricing,mode){mode=STOCK_MODES.includes(mode)
    asked only for transfers; the same location + reference twice is refused. */
 /* where a payment is paid from: a payment location of the inventory settings, or a petty cash card (value
    'petty:<cardId>'; the cards and their closed months come from the finance module in opts.petty = {cards, closedFor}).
-   A card payment keeps pettyCardId, so the card's balance and ledger and the accounts page count it. */
+   A card payment keeps pettyCardId, so the card's balance and ledger and the accounts page count it.
+   BL-109: it can also be any money account of the finance accounts list ('account:<card>' of the cash report or
+   'cash:<person>' «نقد نزد»; the list comes in opts.petty.accounts = FinanceWrite.accountChoices); the key is kept in
+   paymentLocationId and accountKey, so the accounts page counts it on that account. 'payment:<id>' = the location <id>. */
 const pettyLabel=c=>`${S(c.holderName)||S(c.holderPersonnelId)||S(c.id)}${c.last4?' — '+S(c.last4):''}`;
 function payPlace(inv,id,opts,date){id=S(id);if(id.startsWith('petty:')){const cid=id.slice(6),c=A(opts?.petty?.cards).find(x=>x.id===cid);if(!c)throw Error('کارت تنخواه پیدا نشد؛ صفحه را دوباره باز کنید');if(c.status==='closed')throw Error('این کارت تنخواه بسته شده است');
   if(D(c.openedAt)&&date&&date<D(c.openedAt))throw Error('تاریخ پرداخت قبل از شروع کارت تنخواه است');if(date&&opts.petty.closedFor?.(cid,date))throw Error('این ماه برای این کارت تنخواه بسته شده است');return{id,name:'تنخواه: '+pettyLabel(c),extra:{pettyCardId:cid}}}
+ if(/^(account|cash):/.test(id)){const a=A(opts?.petty?.accounts).find(x=>x.key===id);if(!a)throw Error('حساب پیدا نشد یا غیرفعال است؛ صفحه را دوباره باز کنید');return{id,name:a.label||a.name||id,extra:{accountKey:id}}}
+ if(id.startsWith('payment:'))id=id.slice(8);
  const loc=paymentLocations(inv).find(l=>l.id===id);return loc?{id:loc.id,name:loc.name||'',extra:{}}:null}
 const pettyOptions=fin=>A(fin?.pettyCash?.cards).filter(c=>c.status!=='closed').map(c=>({id:'petty:'+c.id,name:'تنخواه: '+pettyLabel(c)}));
 function deliveryPayment(inv,ctx,invoice,pay,opts){if(!pay||pay.mode!=='now')return null;const amt=pay.amount===undefined||S(pay.amount)===''?invoiceTotal(invoice):NUM(pay.amount);if(!(amt>0))throw Error('مبلغ پرداخت سر تحویل باید مثبت باشد');if(amt>invoiceTotal(invoice)+0.5)throw Error('پرداخت سر تحویل از مبلغ فاکتور بیشتر است');
@@ -168,11 +173,11 @@ function addQuickInvoice(inv,ctx,{supplierId,number,date,amount,notes,settlement
  if(number&&A(inv.purchaseInvoices).some(x=>x.supplierId===supplierId&&normalizeName(x.invoiceNumber||x.number)===normalizeName(number)&&x.status!=='void'))throw Error('این شماره فاکتور قبلاً برای همین تأمین‌کننده ثبت شده است');
  let pay=null;if(settlement!=='unpaid'){const amt=settlement==='paid'?total:NUM(payAmount),pd=D(payDate)||date;if(!S(payLocationId)||!payPlace(inv,payLocationId,{petty},pd))throw Error('برای تسویهٔ جزئی یا کامل، محل پرداخت را انتخاب کنید');if(!S(payRef))throw Error('شمارهٔ پیگیری/مرجع پرداخت الزامی است');assertDate(pd,'تاریخ پرداخت');
   if(settlement==='partial'&&!(amt>0&&amt<total))throw Error('برای تسویهٔ جزئی، مبلغ پرداخت باید بیشتر از صفر و کمتر از مبلغ فاکتور باشد');if(!(amt>0))throw Error('مبلغ پرداخت باید مثبت باشد');
-  if(A(inv.supplierPayments).some(x=>x.status!=='void'&&x.paymentLocationId===payLocationId&&S(x.reference)===S(payRef)))throw Error('این مرجع پرداخت قبلاً با همین محل ثبت شده است');
+  if(A(inv.supplierPayments).some(x=>x.status!=='void'&&x.paymentLocationId===payPlace(inv,payLocationId,{petty},pd).id&&S(x.reference)===S(payRef)))throw Error('این مرجع پرداخت قبلاً با همین محل ثبت شده است');
   pay={amt,pd}}
  const row={id:`PINV-${ctx.reqId}`,invoiceNumber:number,number,date,supplierId,supplierNameSnapshot:supplierName(supplier),purchaseOrderId:'',purchaseOrderNumberSnapshot:'',status:'finalized',lines:[],hasLineDetails:false,discount:0,taxToman:0,extraCostToman:0,totalToman:total,notes:S(notes),isArchived:false,createdAt:ctx.at,createdBy:ctx.actor,updatedAt:ctx.at,updatedBy:ctx.actor,pricingSyncStatus:'not-required',source:'ui-template'};
  inv.purchaseInvoices=A(inv.purchaseInvoices);inv.purchaseInvoices.unshift(row);let payment=null;
- if(pay){const loc=payPlace(inv,payLocationId,{petty},pay.pd);payment={id:`PAY-${ctx.reqId}`,requestId:`PAY-${ctx.reqId}`,supplierId,supplierNameSnapshot:row.supplierNameSnapshot,invoiceId:row.id,date:pay.pd,amount:pay.amt,method:S(payMethod)||PAYMENT_METHODS[0],paymentLocationId:payLocationId,paymentLocationNameSnapshot:loc?.name||'—',...(loc?.extra||{}),reference:S(payRef),notes:`تسویه فاکتور سریع ${number||row.id}`,direction:'payment',directionLabelSnapshot:'پرداخت بدهی',directionEffect:'payment',source:'quickInvoiceForm',status:'posted',createdAt:ctx.at,createdBy:ctx.actor};inv.supplierPayments=A(inv.supplierPayments);inv.supplierPayments.push(payment)}
+ if(pay){const loc=payPlace(inv,payLocationId,{petty},pay.pd);payment={id:`PAY-${ctx.reqId}`,requestId:`PAY-${ctx.reqId}`,supplierId,supplierNameSnapshot:row.supplierNameSnapshot,invoiceId:row.id,date:pay.pd,amount:pay.amt,method:S(payMethod)||PAYMENT_METHODS[0],paymentLocationId:loc?.id||payLocationId,paymentLocationNameSnapshot:loc?.name||'—',...(loc?.extra||{}),reference:S(payRef),notes:`تسویه فاکتور سریع ${number||row.id}`,direction:'payment',directionLabelSnapshot:'پرداخت بدهی',directionEffect:'payment',source:'quickInvoiceForm',status:'posted',createdAt:ctx.at,createdBy:ctx.actor};inv.supplierPayments=A(inv.supplierPayments);inv.supplierPayments.push(payment)}
  ctx.auditExtra={entityId:row.id,...(payment?{paymentId:payment.id}:{})};return{row,payment}}
 function nearDuplicate(inv,{supplierId,date,amount}){const t=NUM(amount);return A(inv.purchaseInvoices).find(x=>x.supplierId===supplierId&&x.status!=='void'&&x.date===D(date)&&Math.abs(Z(x.totalToman)-t)<1)||null}
 

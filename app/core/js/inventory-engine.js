@@ -177,6 +177,10 @@ function analyze(M,from,to,opts={}){
   r.variance=r.close===null||r.expected===null?null:r.close-r.expected;r.cost=costClose;
   r.openV=r.open===null||costOpen===null?null:r.open*costOpen;r.closeV=r.close===null||costClose===null?null:r.close*costClose;r.varianceV=r.variance===null||costClose===null?null:r.variance*costClose;
   if(r.expected!==null&&r.expected<-1e-6)r.flags.add('negative');
+  // BL-108: a count of a kg / litre item probably typed in grams (600 «kg» of borage, then 0.07): one count is 20+ and at
+  // least 100× the other, and neither the inflow nor the use of the window explains it. Flagged only; the count is not changed.
+  {const u=UK(r.unit);if((u==='kg'||u==='l')&&r.open!==null&&r.close!==null){const hi=Math.max(r.open,r.close),lo=Math.min(r.open,r.close),side=r.open>=r.close?'open':'close',pt=side==='open'?r.openPt:r.closePt,c=side==='open'?costOpen:costClose;
+   if(hi>=20&&lo*100<=hi&&(r.receipt+r.merge)*10<hi&&(r.sales+r.waste+r.staff)*10<hi){r.flags.add('suspectCount');addIssue('suspectCount',{item:r.id,name:r.name,unit:r.unit,side,date:pt?.date||'',qty:hi,fix:hi/1000,impact:c===null?null:(hi-hi/1000)*c*(side==='open'?-1:1)})}}}
   if(r.close===null&&(r.receipt||r.sales>1e-6||r.waste))r.flags.add('notCounted');
   const active=r.open!==null||r.close!==null||r.receipt||r.merge||r.sales||r.waste||r.staff;if(!active){items.delete(r.id);continue}
   r.dataFlags=[...r.flags].filter(x=>!['multiCount','closeShift','staffAsWaste','notCounted'].includes(x));

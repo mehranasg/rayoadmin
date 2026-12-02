@@ -89,6 +89,47 @@ const yoyKeys=keys=>A(keys).map(k=>{const [y,m]=S(k).split('/');return`${Number(
 const COST_TARGETS={materials:35,payroll:25,total:90},TARGET_LABELS={materials:'بهای مواد',payroll:'حقوق و دستمزد',total:'کل هزینه'};
 function costTargets(fin){const t=fin?.settings?.costTargets||{},out={};for(const k of Object.keys(COST_TARGETS)){const v=Number(t[k]);out[k]=Number.isFinite(v)&&v>0&&v<=100?v:COST_TARGETS[k]}out.saved=!!fin?.settings?.costTargets;return out}
 function targetLevel(pct,target){if(pct===null||pct===undefined||!Number.isFinite(pct))return'na';const tol=Math.max(2,target*0.1);return pct<=target?'ok':pct<=target+tol?'warning':'over'}
+/* BL-108: cost heads (سرفصل) with a target band, % of net sales. Expense categories fall into a head by the owner's map
+   (finance.settings.costHeads.map), else by name (HEAD_RULES), else «سایر». Defaults are common restaurant rules of
+   thumb, not an official standard; the owner sets them. Before costHeads is saved, the old single targets (costTargets)
+   give the upper bound of materials, payroll and total cost. */
+const COST_HEADS=[{id:'materials',label:'بهای مواد',min:28,max:35,src:'materials'},{id:'payroll',label:'حقوق، دستمزد و بیمه',min:25,max:32,src:'payroll'},{id:'staffMeal',label:'غذای پرسنل',min:1,max:2,src:'staffMeal'},
+ {id:'rent',label:'اجاره',min:6,max:10},{id:'energy',label:'انرژی (آب، برق، گاز)',min:2,max:5},{id:'repair',label:'تعمیر و نگهداری',min:1,max:2},{id:'marketing',label:'تبلیغات و بازاریابی',min:2,max:4},
+ {id:'packaging',label:'بسته‌بندی و یک‌بارمصرف',min:1,max:3},{id:'cleaning',label:'شوینده و بهداشتی',min:0.5,max:1.5},{id:'fees',label:'کارمزد فروش آنلاین و بانکی',min:0,max:5},{id:'other',label:'سایر هزینه‌ها',min:0,max:5},
+ {id:'reserve',label:'ذخیرهٔ مالیات عملکرد',min:null,max:null,src:'reserve',noTarget:1}];
+const HEAD_SUMS={prime:{label:'مواد + حقوق (هزینهٔ اصلی)',min:55,max:65},total:{label:'کل هزینه',min:85,max:90},profit:{label:'سود خالص',min:10,max:15,up:1}};
+const W_=x=>`(^|[\\s:،])(${x})($|[\\s،])`;
+const HEAD_RULES=[[/غذای پرسنل/,'staffMeal'],[/حقوق|دستمزد|پاداش|عیدی|بیمه/,'payroll'],[/اجاره/,'rent'],[new RegExp(W_('آب|برق|گاز')+'|انرژی|سوخت|قبض'),'energy'],[/شوینده|بهداشت|نظافت/,'cleaning'],
+ [/تعمیر|نگهداری|سرویس/,'repair'],[/تبلیغ|بازاریابی|چاپ/,'marketing'],[/بسته[‌\s]?بندی|یک[‌\s]?بار|ظروف یک/,'packaging'],[/کارمزد|کمیسیون|اسنپ|پلتفرم/,'fees'],[new RegExp(W_('میوه')+'|^میوه|تره[‌\\s]?بار|لبنیات|مواد اولیه|'+W_('نان')),'materials']];
+const pctNum=(v,d)=>{if(v===''||v===null||v===undefined)return d;const n=Number(String(v).replace(/[۰-۹]/g,x=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(x)).replace(/٫/g,'.'));return Number.isFinite(n)&&n>=0&&n<=100?n:d};
+function costHeads(fin){const s=fin?.settings?.costHeads||{},old=s.heads?null:fin?.settings?.costTargets||null,saved=new Map(A(s.heads).map(h=>[S(h.id),h]));
+ const heads=COST_HEADS.map(h=>{if(h.noTarget)return{...h};const x=saved.get(h.id)||{},omax=old&&N(old[h.id])>0?N(old[h.id]):h.max,max=pctNum(x.max,omax);return{id:h.id,label:h.label,src:h.src||'',min:Math.min(pctNum(x.min,h.min),max),max}});
+ for(const x of A(s.heads))if(x.custom&&S(x.id)&&S(x.label)&&!heads.some(h=>h.id===S(x.id))){const max=pctNum(x.max,0);heads.splice(heads.findIndex(h=>h.id==='other'),0,{id:S(x.id),label:S(x.label),min:Math.min(pctNum(x.min,0),max),max,custom:1})}
+ const sums={};for(const [k,d] of Object.entries(HEAD_SUMS)){const x=s[k]||{},omax=k==='total'&&old&&N(old.total)>0?N(old.total):d.max,max=pctNum(x.max,omax);sums[k]={label:d.label,min:Math.min(pctNum(x.min,d.min),max),max,up:!!d.up}}
+ const map={};for(const [c,id] of Object.entries(s.map||{}))if(heads.some(h=>h.id===id&&!h.noTarget))map[S(c)]=id;
+ return{heads,sums,map,saved:!!fin?.settings?.costHeads}}
+// the head of an expense category: the owner's choice, else by its name, else «سایر»
+function headOf(cfg,category){const c=S(category);if(cfg.map[c])return cfg.map[c];for(const [re,id] of HEAD_RULES)if(re.test(c)&&cfg.heads.some(h=>h.id===id))return id;return'other'}
+// amounts per head of one month (LedgerReal.monthPnl) or a period sum (sumPnl); prime = materials + payroll heads
+function headValues(r,cfg){const v={},cats={};for(const h of cfg.heads)v[h.id]=0;for(const h of cfg.heads)if(h.src)v[h.id]+=N(r?.[h.src]);
+ for(const e of A(r?.expenses)){const id=headOf(cfg,e.category);v[id]=(v[id]||0)+N(e.amount);(cats[id]=cats[id]||[]).push(S(e.category))}
+ const total=cfg.heads.reduce((s,h)=>s+v[h.id],0);return{sales:N(r?.sales),v,cats,prime:v.materials+v.payroll,total,profit:N(r?.profit)}}
+/* level of a % against a band: ok inside (or below, «low», for a cost), warning up to the larger of 1 point and 10% of
+   the bound past it, over beyond; for profit (up) the bound is the minimum */
+function bandLevel(pct,b){if(pct===null||pct===undefined||!Number.isFinite(pct)||!b||b.max===null||b.max===undefined)return'na';
+ if(b.up){const tol=Math.max(1,b.min*0.2);return pct>=b.min?'ok':pct>=b.min-tol?'warning':'over'}const tol=Math.max(1,b.max*0.1);return pct>b.max+tol?'over':pct>b.max?'warning':pct<b.min?'low':'ok'}
+/* BL-108: can the material cost % of a month be trusted? x: {sales, materials, std (null = not computed), q (DashboardReal
+   matQ: sales-file days, counts opened before the month, counts probably in grams)}. Reasons with flag:1 also go to the
+   «کامل نیست» line of the profit and loss. fmt formats money. */
+function materialCheck(x,fmt=v=>String(Math.round(v))){const sales=N(x?.sales),mat=N(x?.materials),q=x?.q||null,out=[];if(!sales)return{level:'na',reasons:[]};
+ const pct=mat/sales*100,add=(level,code,text,flag=1)=>out.push({level,code,text,flag});
+ if(x.std===null||x.std===undefined)add('bad','noStd','مصرف رسپی فروش حساب نشد (فایل فروش یا رسپی نیست)',0);
+ if(q&&q.suspect)add('bad','unit',`شمارش ${q.suspect} کالا احتمالاً با واحد اشتباه (گرم به‌جای کیلو) ثبت شده${A(q.suspectNames).length?' ('+q.suspectNames.join('، ')+(q.suspect>q.suspectNames.length?'، …':'')+')':''}؛ اثر حدود ${fmt(q.suspectV)}`);
+ if(q&&q.openOld&&Math.abs(N(q.openOldV))>=sales*0.01)add(Math.abs(N(q.openOldV))>Math.max(mat,1)*0.1?'bad':'warn','old',`شمارش ابتدای ${q.openOld} کالا پیش از این ماه است${q.openFrom?' (از '+q.openFrom+')':''}؛ مصرف ماه‌های قبلِ آن‌ها هم در کسری این ماه آمده (${fmt(q.openOldV)})`);
+ if(q&&q.salesDays>0&&q.salesDays<q.days*0.9)add('warn','sales',`فایل فروش آیتم‌ها ${q.salesDays} از ${q.days} روز را دارد؛ مصرف بقیهٔ روزها به‌جای «مصرف رسپی» در «کسری انبار» آمده`);
+ if(pct>60)add('bad','high',`بهای مواد ${Math.round(pct)}٪ فروش است؛ بالاتر از ۶۰٪ تقریباً همیشه خطای داده است`);
+ else if(pct<10&&x.std!==null&&x.std!==undefined)add('warn','low',`بهای مواد فقط ${Math.round(pct)}٪ فروش است؛ احتمالاً مصرف کامل حساب نشده`);
+ return{level:out.some(r=>r.level==='bad')?'bad':out.length?'warn':'ok',reasons:out,pct}}
 function targetCheck(c,targets){const val={materials:c.materials,payroll:c.payroll,total:c.totalCost};return Object.keys(COST_TARGETS).map(k=>{const pct=c.sales?val[k]/c.sales*100:null;return{key:k,label:TARGET_LABELS[k],value:val[k],pct,target:targets[k],level:targetLevel(pct,targets[k]),gap:pct===null?null:pct-targets[k]}})}
 /* weekly cash plan. Days are CAL indices; weeks run Saturday to Friday (index 0 = 2020/03/01 = Sunday, so Saturday-based
    weekday = (i+1) % 7). Rows: «تا پایان این ماه» (tomorrow → end of this month, items already overdue go here too), then each
@@ -179,5 +220,5 @@ function storeOnHand(inv,{date,itemIds,storePlaces,startDate=''}){const sp=new S
   r.qty=r.count+r.receipts-r.issues;if(r.qty<-1e-6)r.flag='negative';return r})}
 function trendOf(vals){const v=A(vals).map(N),n=v.length;if(n<3)return{dir:'na',pct:null};const mx=(n-1)/2,my=v.reduce((s,x)=>s+x,0)/n;let num=0,den=0;v.forEach((y,i)=>{num+=(i-mx)*(y-my);den+=(i-mx)**2});const slope=den?num/den:0,pct=my?slope/my*100:null;
  return{dir:pct===null?(slope>0?'up':'steady'):pct>5?'up':pct<-5?'down':'steady',pct,slope}}
-window.ReportCore={storeSplit,storeOnHand,bevLine,bevShort,bevBuckets,bevItems,bevMatrix,bevReconcile,trendOf,yoyKeys,COST_TARGETS,costTargets,targetLevel,targetCheck,cashPlan,prevKey,nextKey,span,growth,sumPnl,salesMonths,GROUPS,groupOf,salesSummary,entitySeries,payrollPeriod,payrollForecast,groupName};
+window.ReportCore={COST_HEADS,HEAD_SUMS,costHeads,headOf,headValues,bandLevel,materialCheck,storeSplit,storeOnHand,bevLine,bevShort,bevBuckets,bevItems,bevMatrix,bevReconcile,trendOf,yoyKeys,COST_TARGETS,costTargets,targetLevel,targetCheck,cashPlan,prevKey,nextKey,span,growth,sumPnl,salesMonths,GROUPS,groupOf,salesSummary,entitySeries,payrollPeriod,payrollForecast,groupName};
 })();

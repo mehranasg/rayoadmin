@@ -57,7 +57,9 @@ app/
 | `suppliers` | `FinanceReal` (`finance-real.js`) | `purchase-write.js` |
 | اتصال هوش مصنوعی (فقط مرورگر، `localStorage` «rayo.ai») | `core/js/ai-client.js` (`AiClient.invoice`، `chat`، `test`) | — |
 | `finance`، `assets`، `errorlog` | `ExtrasReal` (`extras-real.js`) | `finance-write.js`، `petty-write.js`، `assets-write.js` |
-| همهٔ ماژول‌ها (فقط خواندن) | گزارش‌های دوره‌ای: `core/js/report-core.js` (جمع دوره، فروش هر ماه، گروه‌های گزارش، حقوق دوره) و `js/pages/reports-real.js` (پنج تب اول «گزارش‌ها») | — |
+| همهٔ ماژول‌ها (فقط خواندن) | گزارش‌های دوره‌ای: `core/js/report-core.js` (جمع دوره، فروش هر ماه، گروه‌های گزارش، حقوق دوره، سرفصل‌های هزینه و اعتبار بهای مواد — BL-108) و `js/pages/reports-real.js` (پنج تب اول «گزارش‌ها») | — |
+
+**حساب‌ها (BL-109):** حساب‌ها در چهار فهرست مالک خودشان می‌مانند (`cashreport.transferAccounts` و `cashRecipients`، `inventory.settings.paymentLocations`، `finance.pettyCash.cards`) و `finance.settings.accountAliases` تکراری‌ها را یکی می‌کند. هر فرمی که حساب می‌خواهد فقط از `LedgerReal.accountOptions(sel,{petty,blank})` (گزینه‌های گروه‌بندی‌شده) یا `LedgerReal.accountChoices` استفاده کند که روی `FinanceWrite.accountChoices` ساخته شده؛ نام نمایشی با `FinanceWrite.accountLabel` / `LedgerReal.accName`. فهرست تازهٔ حساب در صفحه‌ها نسازید.
 
 موتور انبار (`InvEngine.build`، `positions`، `analyze`):
 - موجودی هر قلم از آخرین شمارش خودش ساخته می‌شود، به‌علاوهٔ ورود، منهای مصرف رسپیِ فروش، منهای پرتی و مصرف مجاز.

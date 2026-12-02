@@ -34,9 +34,9 @@ const decBadge=e=>e.status==='void'?P.b('باطل','neutral',1):!e.decision?P.b(
 /* ---------- forms ---------- */
 /* money accounts a card can be charged from / return money to (finance accounts: cards, payment places, cash holders;
    not other petty cards and not records merged into another account) */
-const ACC_T={card:'کارت / حساب',cash:'نقد نزد',place:'محل پرداخت'};
-const moneyAccounts=()=>{const FW=window.FinanceWrite,src=window.LedgerReal?.ledgerSrc?.();if(!FW||!src)return[];return FW.accountRows(src).filter(r=>ACC_T[r.type]&&!r.aliasOf).map(r=>({key:r.key,label:`${ACC_T[r.type]}: ${r.name}`,active:r.active}))};
-const accLabel=k=>moneyAccounts().find(a=>a.key===k)?.label||k;
+/* the one account list of every form (BL-109, LedgerReal.accountChoices); inactive ones too (a card's allowed list may keep one) */
+const moneyAccounts=()=>{const L=window.LedgerReal;if(!L?.accountChoices)return[];const act=new Set(L.accountChoices().map(a=>a.key)),all=window.FinanceWrite.accountRows(L.ledgerSrc()).filter(r=>!r.aliasOf&&r.type!=='petty');return all.map(r=>({key:r.key,label:r.label,active:act.has(r.key)}))};
+const accLabel=k=>window.LedgerReal?.accName?window.LedgerReal.accName(k):k;
 const CHG_L={holderName:'دارنده',last4:'چهار رقم',limitToman:'سقف',openingToman:'ماندهٔ اول',openedAt:'شروع',accountKeys:'حساب‌ها'};
 const changeText=h=>{const parts=Object.entries(h.before||{}).filter(([k])=>CHG_L[k]).map(([k,x])=>`${CHG_L[k]} قبلاً «${esc(k==='accountKeys'?(A(x).map(accLabel).join('، ')||'همه'):/Toman$/.test(k)?P.mt(x):fa(x))}»`);return`${esc(new Date(h.at).toLocaleDateString('fa-IR'))} ${esc(h.by||'')}: ${parts.join('، ')||'پرونده پرسنلی'}`};
 function cardForm(id){const c=id?cards().find(x=>x.id===id):null;if(id&&!c)return P.toast('کارت پیدا نشد','alert-triangle');const ps=people(),accs=moneyAccounts().filter(a=>a.active||A(c?.accountKeys).includes(a.key)),sel=new Set(A(c?.accountKeys)),known=!c||!c.holderPersonnelId||ps.some(p=>p.id===c.holderPersonnelId),locked=c&&PW.view(FD()).closes.some(s=>PW.live(s)&&s.cardId===c.id);

@@ -25,12 +25,17 @@ const gate=fn=>r=>{const s=X.mods.finance;if(!s?.doc&&!s?.err){X.loadModule('fin
 const ML=k=>E.monthLabel(k).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d]);
 /* accounts: cards / accounts and cash holders of the cash report settings, payment places of inventory
    (a record merged into another account — finance.settings.accountAliases — is not offered for new records) */
-function accounts(sel=''){const al=FD()?.settings?.accountAliases||{};return accountsAll(sel).filter(([k])=>!al[k]||k===sel)}
-function accountsAll(sel=''){const raw=IC.state.raw||{},cr=raw.cashreport||{};return[...A(cr.transferAccounts).filter(a=>a&&(a.status!=='غیرفعال'&&a.isArchived!==true||`account:${a.id}`===sel)).map(a=>[`account:${a.id}`,`کارت / حساب: ${a.name||a.id}`]),
- ...A(cr.cashRecipients).filter(a=>a&&(a.status!=='غیرفعال'&&a.isArchived!==true||`cash:${a.id}`===sel)).map(a=>[`cash:${a.id}`,`نقد نزد: ${a.name||a.id}`]),
- ...A(raw.inventory?.settings?.paymentLocations).filter(l=>l&&(l.isActive!==false||`payment:${l.id}`===sel)).map(l=>[`payment:${l.id}`,`محل پرداخت: ${l.name||l.id}`])]}
-const accName=k=>k?(accountsAll(k).find(x=>x[0]===k)?.[1]||k):'—';
-const accSel=(name='acc',sel='')=>`<select class="select" name="${name}"><option value="">انتخاب حساب</option>${accounts(sel).map(([k,l])=>`<option value="${esc(k)}" ${k===sel?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
+/* ---------- the one account list of every form (BL-109) ----------
+   FinanceWrite.accountChoices on the loaded modules: one row per real account (merged duplicates hidden), grouped
+   bank / cash / petty, same names everywhere. Used by ledger documents, settlements, checks, staff meals, transfers,
+   openings, and by the payroll, purchase and petty pages (window.LedgerReal.accountOptions / accountChoices). */
+const choiceSrc=()=>{if(!FD()&&!X.mods?.finance?.err)X.loadModule?.('finance');return{fin:FD(),cash:IC.state.raw?.cashreport,inv:IC.state.raw?.inventory}};
+const accountChoices=(o={})=>FW.accountChoices(choiceSrc(),o);
+function accountOptions(sel='',{petty=false,blank='انتخاب حساب'}={}){const s=FW.resolveKey(FD(),sel);let g='',h=blank===null?'':`<option value="">${esc(blank)}</option>`;
+ for(const a of accountChoices({sel,petty})){if(a.group!==g){h+=(g?'</optgroup>':'')+`<optgroup label="${esc(a.group)}">`;g=a.group}h+=`<option value="${esc(a.key)}" ${a.key===s?'selected':''}>${esc(a.label)}${a.active?'':' (غیرفعال)'}</option>`}return h+(g?'</optgroup>':'')}
+function accounts(sel=''){return accountChoices({sel}).map(a=>[a.key,a.label])}
+const accName=k=>k?FW.accountLabel(choiceSrc(),k):'—';
+const accSel=(name='acc',sel='')=>`<select class="select" name="${name}">${accountOptions(sel)}</select>`;
 const parties=()=>A(FD()?.parties).filter(FW.active).sort((a,b)=>S(a.name).localeCompare(S(b.name),'fa'));
 const partySel=()=>`<select class="select" name="pty"><option value="">— طرف حساب تازه —</option>${parties().map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>`;
 const monthsList=()=>{const s=new Set;let [y,m]=today().split('/').map(Number);for(let i=0;i<12;i++){s.add(`${y}/${String(m).padStart(2,'0')}`);m--;if(!m){m=12;y--}}for(const e of A(FD()?.entries).filter(FW.isDoc)){const d=FW.D(e.date);if(d)s.add(d.slice(0,7));if(e.expenseMonth)s.add(e.expenseMonth)}return[...s].sort().reverse()};
@@ -126,10 +131,14 @@ function debtsMount(root){const tab=P.$('#pnTab',root)||root,dv=P.$('#dbV',root)
 
 /* =================== finance settings =================== */
 function setView(){const c=FW.config(FD()),ta=(n,l)=>`<textarea class="textarea" name="${n}" rows="8">${esc(l.join('\n'))}</textarea>`;
- return`<div class="grid grid-3">${P.card({title:'دسته‌های هزینه',body:ta('exp',c.expenseCategories)+'<span class="hint">هر خط یک دسته. دسته‌ای که سند دارد حذف نمی‌شود.</span>'})}${P.card({title:'دسته‌های درآمد',body:ta('inc',c.incomeCategories)})}${P.card({title:'دسته‌های بدهی و طلب',body:ta('obl',c.obligationCategories)})}</div>
+ return`<div class="grid grid-3">${P.card({title:'دسته‌های هزینه',body:ta('exp',c.expenseCategories)+'<span class="hint">هر خط یک دسته. دسته‌ای که سند دارد حذف نمی‌شود.</span>'+(canW()?`<div class="row mt" style="gap:6px;flex-wrap:wrap"><button type="button" class="btn btn-ghost btn-sm" id="fsSug" title="دسته‌های پیشنهادی که سرفصلشان هنوز دسته‌ای ندارد به فهرست اضافه می‌شوند؛ با «ذخیره» ثبت می‌شوند">${P.ic('list-plus')}افزودن دسته‌های پیشنهادی</button><button type="button" class="btn btn-ghost btn-sm" onclick="LedgerReal.costHeadsForm()">${P.ic('target')}سرفصل‌ها و بازهٔ هدف</button></div>`:'')})}${P.card({title:'دسته‌های درآمد',body:ta('inc',c.incomeCategories)})}${P.card({title:'دسته‌های بدهی و طلب',body:ta('obl',c.obligationCategories)})}</div>
  <div class="mt">${P.card({title:'مالیات',body:`<div class="form-grid">${P.field('مالیات بر ارزش افزوده (٪)',`<input class="input num" name="vat" value="${fa(c.vatPercent)}">`)}${P.field('ذخیرهٔ مالیات عملکرد (٪ فروش بدون ارزش افزوده)',`<input class="input num" name="res" value="${fa(c.performanceReservePercent)}">`)}</div>${P.toggle('vin','مبلغ فروش (کارتخوان و صندوق) شامل ارزش افزوده است',c.vatIncluded,'ارزش افزوده روی فاکتور اضافه می‌شود؛ در سود و زیان از فروش جدا و بدهی به دارایی حساب می‌شود')}`})}</div>
  <div class="toolbar mt">${canW()?`<button class="btn btn-primary" id="fsSave">${P.ic('save')}ذخیرهٔ تنظیمات مالی</button>`:`<button class="btn btn-secondary" disabled title="${esc(why())}">${P.ic('lock')}ذخیره</button>`}</div>`}
-function setMount(root){const b=P.$('#fsSave',root);if(!b)return;b.onclick=()=>{if(!canW())return P.toast(why(),'lock');const lines=n=>P.$(`[name=${n}]`,root).value.split('\n'),x={expenseCategories:lines('exp'),incomeCategories:lines('inc'),obligationCategories:lines('obl'),vatPercent:FW.N(P.$('[name=vat]',root).value),performanceReservePercent:FW.N(P.$('[name=res]',root).value),vatIncluded:P.$('[name=vin]',root).checked};
+function setMount(root){const sg=P.$('#fsSug',root);if(sg)sg.onclick=()=>{const t=P.$('[name=exp]',root),RC=window.ReportCore,cur=t.value.split('\n').map(S).filter(Boolean);
+  // BL-108: only a suggestion whose head has no category yet (e.g. no «تبلیغات و بازاریابی» when «چاپ و تبلیغات» exists); saved only with «ذخیره»
+  const cfg=RC?RC.costHeads(FD()):null,has=new Set(cfg?cur.map(c=>RC.headOf(cfg,c)):[]),add=FW.SUGGESTED_EXPENSES.filter(x=>!cur.includes(x)&&!(cfg&&RC.headOf(cfg,x)!=='other'&&has.has(RC.headOf(cfg,x))));
+  if(!add.length)return P.toast('همهٔ دسته‌های پیشنهادی (یا دسته‌ای هم‌سرفصل) در فهرست هست','info');t.value=[...cur,...add].join('\n');P.toast(`${fa(add.length)} دسته اضافه شد: ${add.join('، ')} — برای ثبت «ذخیرهٔ تنظیمات مالی» بزنید`,'check')};
+ const b=P.$('#fsSave',root);if(!b)return;b.onclick=()=>{if(!canW())return P.toast(why(),'lock');const lines=n=>P.$(`[name=${n}]`,root).value.split('\n'),x={expenseCategories:lines('exp'),incomeCategories:lines('inc'),obligationCategories:lines('obl'),vatPercent:FW.N(P.$('[name=vat]',root).value),performanceReservePercent:FW.N(P.$('[name=res]',root).value),vatIncluded:P.$('[name=vin]',root).checked};
  save(b,{action:'FINANCE_SETTINGS_SAVED',details:{},mutate:(d,c)=>FW.saveSettings(d,c,x),done:()=>'تنظیمات مالی ذخیره شد'})}}
 
 /* =================== profit and loss (stage 7b) ===================
@@ -149,7 +158,9 @@ function monthPnl(k){const ms=DR()?.months?.()||[],m=ms.find(x=>x.k===k),cfg=FW.
  // applies to months whose sales come from the item sales files (menu price × quantity)
  const r=FW.pnl({grossSales:m?.sales||0,vatPercent:cfg.vatPercent,vatIncluded:m?.salesSource==='cash'?false:cfg.vatIncluded,reservePercent:cfg.performanceReservePercent,otherIncome:docs.filter(e=>e.type==='income').reduce((s,e)=>s+e.share,0),material:{std:m?m.std:null,waste:m?.wasteOnly||0,variance:m?.variance||0,coverage:m?.coverage||0},staffMeal:meal,payroll,expenses:[...[...by].map(([category,amount])=>({category,amount})),...est.map(x=>({category:x.category,amount:x.estimate,estimated:true,kind:x.kind,title:x.title}))]});
  const done=E.CAL.i(E.monthRange(k).to)<E.CAL.i(t),miss=est.filter(x=>x.kind==='range');
- return{...r,flags:[...r.flags,...(done&&miss.length?[`سند ${miss.map(x=>x.title).join('، ')} ثبت نشده؛ وسط بازه حساب شد`]:[])],recurring:rec,m,meal,payrollState:payroll?.state||'',hrLoading:!hr,cfg}}
+ // BL-108: a material cost that cannot be trusted (counts in grams, counts opened months earlier, partial sales files) is said
+ const mc=window.ReportCore?.materialCheck?.({sales:r.sales,materials:r.materials,std:m?m.std:null,q:m?.matQ},v=>P.mShort(Math.round(v))+' '+P.unitName())||{level:'na',reasons:[]};for(const x of mc.reasons)x.text=fa(x.text);
+ return{...r,flags:[...r.flags,...(done&&miss.length?[`سند ${miss.map(x=>x.title).join('، ')} ثبت نشده؛ وسط بازه حساب شد`]:[]),...mc.reasons.filter(x=>x.flag).map(x=>'بهای مواد: '+x.text)],matCheck:mc,recurring:rec,m,meal,payrollState:payroll?.state||'',hrLoading:!hr,cfg}}
 st.pm='';
 function pnlView(){const ms=DR()?.months?.()||[];if(!ms.length)return P.note('داده‌ای برای سود و زیان نیست.','info');const keys=ms.map(x=>x.k);if(!keys.includes(st.pm)){const done=ms.filter(x=>E.CAL.i(E.monthRange(x.k).to)<E.CAL.i(today()));st.pm=(done.at(-1)||ms.at(-1)).k}
  const r=monthPnl(st.pm),pc=a=>r.pct(a)===null?'—':fa((Math.round(r.pct(a)*10)/10).toFixed(1))+'٪',row=(l,a,o={})=>`<tr class="${o.cls||''}"><td style="${o.ind?'padding-inline-start:28px':''}">${o.b?'<b>'+l+'</b>':l}${o.sub?`<small class="muted" style="display:block">${o.sub}</small>`:''}</td><td class="num">${o.b?'<b>':''}${Math.round(a)<0?'<span class="down">−'+T(-a)+'</span>':T(a)}${o.b?'</b>':''}</td><td class="num muted">${o.nopct?'':pc(Math.abs(a))}</td></tr>`;
@@ -210,41 +221,52 @@ function mealsMount(root){const k=st.mm;const s=P.$('#mlM',root);if(s)s.onchange
 window.addEventListener('beforeunload',e=>{if(mealDirty()){e.preventDefault();e.returnValue=''}});
 
 /* =================== accounts and flows (stage 7c) =================== */
-const TYPE_L={card:'کارت / حساب',cash:'نقد نزد',place:'محل پرداخت',petty:'کارت تنخواه',pos:'کارتخوان',unknown:'نامشخص'};
-const WHERE_L={card:'صندوق ← تنظیمات صندوق',cash:'صندوق ← تنظیمات صندوق',place:'تنظیمات ← محل‌های پرداخت',petty:'مالی ← تنخواه'};
+const TYPE_L={card:'کارت به کارت',cash:'نقد نزد شخص',place:'حساب / صندوق',petty:'کارت تنخواه',pos:'کارتخوان',unknown:'نامشخص'};
+const KIND_T={bank:'بانکی',cash:'نقد',petty:'تنخواه',pos:'بانکی',unknown:'—'};
 const SRC_L={pos:'کارتخوان',cardToCard:'کارت به کارت صندوق',cashDelivery:'نقد صندوق',custody:'وجه نزد اشخاص',ledger:'سند مالی',settlement:'بدهی / طلب',payroll:'پرسنل',supplier:'تأمین‌کننده',transfer:'انتقال',petty:'تنخواه'};
 st.af='';st.at='';
 const ledgerSrc=()=>({fin:FD(),cash:IC.state.raw?.cashreport,inv:IC.state.raw?.inventory,hr:hrDoc()});
 /* bank-like accounts for the card machines: cards / accounts and payment places, not merged duplicates */
 const posChoices=src=>FW.accountRows(src).filter(r=>(r.type==='card'||r.type==='place')&&!r.aliasOf&&(r.active||r.pos));
-const posSelect=(src,cur)=>`<select class="select ac-pos" aria-label="حساب بانکی کارتخوان‌ها" style="width:auto;display:inline-block"><option value="">انتخاب</option>${posChoices(src).map(c=>`<option value="${esc(c.key)}" ${c.key===cur?'selected':''}>${esc(TYPE_L[c.type]+': '+c.name)}</option>`).join('')}</select>`;
-const aliasLine=r=>{const o=A(r.aliases).filter(a=>S(a.name)!==S(r.name));return o.length?`<small class="muted" style="display:block">همان حساب: ${o.map(a=>esc(a.name)).join('، ')}</small>`:''};
+const posSelect=(src,cur)=>`<select class="select ac-pos" aria-label="حساب بانکی کارتخوان‌ها" style="width:auto;display:inline-block"><option value="">انتخاب</option>${posChoices(src).map(c=>`<option value="${esc(c.key)}" ${c.key===cur?'selected':''}>${esc(c.label||c.name)}</option>`).join('')}</select>`;
 function accountsView(){const t=today();if(!st.at)st.at=t;if(!st.af)st.af=t.slice(0,8)+'01';const src=ledgerSrc(),rows=FW.accountLedger(src,{from:st.af,to:st.at}),pos=FW.resolveKey(FD(),FD().settings?.posAccountKey),s=k=>rows.reduce((a,r)=>a+r[k],0);
  return`${pos?'':P.note('<b>حساب بانکیِ کارتخوان‌ها تعیین نشده است.</b> همهٔ کارتخوان‌ها به یک حساب وصل‌اند؛ آن را انتخاب کنید تا پول کارتخوان در ماندهٔ همان حساب بیاید. اگر یک حساب در دو فهرست با دو نام آمده، پایین صفحه در «مدیریت حساب‌ها» آن دو را یکی کنید.'+(canW()?' '+posSelect(src,''):''),'landmark')}
  <div class="toolbar" style="gap:8px;flex-wrap:wrap;align-items:center;margin:var(--s3) 0"><span class="muted">از</span><input class="input num" id="acF" style="width:120px" value="${fa(st.af)}" aria-label="از"><span class="muted">تا</span><input class="input num" id="acT" style="width:120px" value="${fa(st.at)}" aria-label="تا"><span class="grow"></span>${canW()?`<button class="btn btn-secondary btn-sm" id="acOpen">${P.ic('flag')}ماندهٔ اول حساب</button><button class="btn btn-primary btn-sm" id="acTr">${P.ic('arrow-left-right')}انتقال بین حساب‌ها</button>`:''}</div>
  <div class="grid grid-3">${P.kpi({label:'ورود به حساب‌ها',icon:'arrow-down-left',value:P.mShort(s('in')),unit:P.unitName(),foot:'در بازه'})}${P.kpi({label:'خروج از حساب‌ها',icon:'arrow-up-right',value:P.mShort(s('out')),unit:P.unitName()})}${P.kpi({label:'جمع مانده‌ها',icon:'wallet',value:P.mShort(s('balance')),unit:P.unitName(),foot:rows.some(r=>!r.opening&&r.type!=='petty'&&r.moves.length)?'بعضی حساب‌ها ماندهٔ اول ندارند':''})}</div>
  <div class="mt">${P.card({title:'حساب‌ها',sub:'روی هر حساب بزنید تا گردش آن را ببینید. تعریف، ویرایش و یکی کردن حساب‌ها در «مدیریت حساب‌ها» پایین همین صفحه است.',flush:1,
-  body:P.table(['حساب','نوع','ماندهٔ اول',{t:'ابتدای بازه',m:1},{t:'ورود',m:1},{t:'خروج',m:1},{t:'مانده',m:1}],rows.map(r=>({cls:'click',attr:`data-acc="${esc(r.key)}"`,c:[`<b>${esc(r.name)}</b>${r.pos||r.key==='pos:'?' '+P.b('کارتخوان‌ها','info',1):''}${aliasLine(r)}`,esc(TYPE_L[r.type]||r.type),r.opening?`${T(r.opening.amount)} <small class="muted">${fa(r.opening.date)}</small>`:r.type==='petty'?'<span class="muted">در کارت تنخواه</span>':'<span class="muted">ثبت نشده</span>',T(r.start),T(r.in),T(r.out),`<b class="${r.balance<0?'down':''}">${r.balance<0?'−'+T(-r.balance):T(r.balance)}</b>`]})),{foot:['جمع','','',T(s('start')),T(s('in')),T(s('out')),T(s('balance'))],empty:'حسابی تعریف نشده'})})}</div>
+  body:P.table(['حساب','نوع','ماندهٔ اول',{t:'ابتدای بازه',m:1},{t:'ورود',m:1},{t:'خروج',m:1},{t:'مانده',m:1}],rows.map(r=>({cls:'click',attr:`data-acc="${esc(r.key)}"`,c:[`<b>${esc(r.label||r.name)}</b>${r.pos||r.key==='pos:'?' '+P.b('کارتخوان‌ها','info',1):''}`,esc(KIND_T[r.kind||r.type]||''),r.opening?`${T(r.opening.amount)} <small class="muted">${fa(r.opening.date)}</small>`:r.type==='petty'?'<span class="muted">در کارت تنخواه</span>':'<span class="muted">ثبت نشده</span>',T(r.start),T(r.in),T(r.out),`<b class="${r.balance<0?'down':''}">${r.balance<0?'−'+T(-r.balance):T(r.balance)}</b>`]})),{foot:['جمع','','',T(s('start')),T(s('in')),T(s('out')),T(s('balance'))],empty:'حسابی تعریف نشده'})})}</div>
  <div class="mt">${manageCard(src,pos)}</div>`}
 /* ---------- managing the accounts: every record of the three lists (+ petty cards) in one place ----------
    Each record stays in the module that owns it (cash report, inventory settings, finance petty cash); this card opens
    that module's own form. Merging two records of one real account is finance.settings.accountAliases. */
-function manageCard(src,pos){const all=FW.accountRows(src),byKey=new Map(all.map(r=>[r.key,r])),order={card:1,place:2,cash:3,petty:4};
+function manageCard(src,pos){const all=FW.accountRows(src),order={bank:1,cash:2,petty:3},box=FW.cashBoxKey(src);
  const btn=(id,ic,l)=>`<button class="btn btn-secondary btn-sm" id="${id}">${P.ic(ic)}${l}</button>`;
- return P.card({title:'مدیریت حساب‌ها',sub:'هر حساب در فهرست مالک خودش نگه داشته می‌شود و «ویرایش» همان فرم را باز می‌کند. اگر یک حساب واقعی در دو فهرست آمده (مثلاً «پاسارگاد - مهران» و «کارت به کارت مهران»)، «یکی کردن» گردش و ماندهٔ هر دو را زیر یک نام جمع می‌کند؛ هیچ ثبتی تغییر نمی‌کند و با «جدا کردن» برمی‌گردد. «نقد نزد» یعنی نقد صندوق دست چه کسی است.',flush:1,
-  actions:`<span class="row" style="gap:6px;flex-wrap:wrap">${canW()?btn('amMerge','merge','یکی کردن دو حساب'):''}${btn('amCard','credit-card','کارت / حساب تازه')}${btn('amPerson','user-plus','شخص تازه (نقد نزد)')}${btn('amPlaces','wallet','محل‌های پرداخت')}</span>`,
-  body:`<div style="padding:var(--s3) var(--s4)"><span class="muted">حساب بانکی کارتخوان‌ها:</span> ${canW()?posSelect(src,pos):esc(byKey.get(pos)?.name||'تعیین نشده')} <small class="muted">— پول همهٔ کارتخوان‌ها (همهٔ روزها) در ماندهٔ این حساب می‌آید؛ هر وقت حساب عوض شد همین‌جا تغییر دهید.</small></div>`
-   /* one row per real account; its records in the other lists (merged) are listed inside the row with «جدا کردن» */
-   +P.table(['حساب','نوع','وضعیت','در فهرست‌های دیگر هم',{t:'',noSort:1}],all.filter(r=>!r.aliasOf).sort((a,b)=>(order[a.type]||9)-(order[b.type]||9)||(b.active-a.active)||S(a.name).localeCompare(S(b.name),'fa')).map(r=>
-    [`<b>${esc(r.name)}</b>${r.pos?' '+P.b('کارتخوان‌ها','info',1):''}<small class="muted" style="display:block">${esc(WHERE_L[r.type]||'')}</small>`,esc(TYPE_L[r.type]||r.type),r.active?P.b('فعال','success',1):P.b(r.type==='petty'?'بسته':'غیرفعال','neutral',1),
-     A(r.aliases).length?r.aliases.map(a=>`<div style="white-space:nowrap"><small>${esc(TYPE_L[a.type]+': '+a.name)}</small>${canW()?` <a href="#" data-amsplit="${esc(a.key)}" style="font-size:12px">جدا کردن</a>`:''}</div>`).join(''):'—',
+ /* where each real account is used, in plain words (BL-109) */
+ const uses=r=>[r.pos&&'پول کارتخوان‌ها',r.type==='card'&&'کارت به کارت مشتری (گزارش صندوق)',r.type==='cash'&&'نقد تحویلی از صندوق',r.key===box&&'صندوق نقدی (شمارش روزانه)',r.type==='petty'&&'خرید و هزینهٔ تنخواه',r.type!=='petty'&&'پرداخت و دریافت (هزینه، تأمین‌کننده، پرسنل)'].filter(Boolean);
+ return P.card({title:'مدیریت حساب‌ها',sub:'هر ردیف یک حساب واقعی است و در همهٔ فرم‌ها (گزارش صندوق، هزینه، پرداخت تأمین‌کننده، پرسنل، تنخواه) با همین نام می‌آید. اگر یک حساب دو بار تعریف شده، «یکی کردن دو نام» آن‌ها را یک حساب می‌کند.',flush:1,
+  actions:`<span class="row" style="gap:6px;flex-wrap:wrap">${btn('amNew','plus','حساب تازه')}${canW()?btn('amMerge','merge','یکی کردن دو نام'):''}</span>`,
+  body:`<div style="padding:var(--s3) var(--s4)"><span class="muted">حساب بانکی کارتخوان‌ها:</span> ${canW()?posSelect(src,pos):esc(all.find(r=>r.key===pos)?.label||'تعیین نشده')} <small class="muted">— پول همهٔ کارتخوان‌ها در ماندهٔ این حساب می‌آید.</small></div>`
+   +P.table(['حساب','نوع','کاربرد','نام‌های دیگر','وضعیت',{t:'',noSort:1}],all.filter(r=>!r.aliasOf).sort((a,b)=>(b.active-a.active)||(order[a.kind]||9)-(order[b.kind]||9)||(b.pos?1:0)-(a.pos?1:0)||S(a.label).localeCompare(S(b.label),'fa')).map(r=>
+    [`<b>${esc(r.label)}</b>`,esc(KIND_T[r.kind]||''),`<small>${uses(r).map(esc).join('<br>')}</small>`,
+     A(r.aliases).length?r.aliases.map(x=>`<div style="white-space:nowrap"><small>${esc(byLabel(all,x.key))}</small>${canW()?` <a href="#" data-amsplit="${esc(x.key)}" style="font-size:12px">جدا کردن</a>`:''}</div>`).join(''):'—',
+     r.active?P.b('فعال','success',1):P.b(r.type==='petty'?'بسته':'غیرفعال','neutral',1),
      `<button class="btn btn-ghost btn-sm" data-amed="${esc(r.key)}">${P.ic('pencil')}ویرایش</button>`]),{cls:'no-grid',empty:'حسابی تعریف نشده'})})}
+const byLabel=(all,k)=>all.find(r=>r.key===k)?.label||k;
+/* «حساب تازه»: the kind decides which list keeps it (cash report cards / people, payment places); the user sees only the kind */
+function newAccount(){P.modal({title:'حساب تازه',body:`<p class="muted" style="margin-top:0">این حساب چیست؟</p><div class="stack" style="display:grid;gap:8px">
+  <button class="btn btn-secondary" data-nk="card">${P.ic('credit-card')}کارت بانکی که مشتری به آن کارت به کارت می‌کند</button>
+  <button class="btn btn-secondary" data-nk="cash">${P.ic('user')}نقد نزد یک شخص (مثلاً شریک)</button>
+  <button class="btn btn-secondary" data-nk="place">${P.ic('landmark')}حساب بانکی یا صندوق دیگر (برای پرداخت‌ها)</button>
+  <button class="btn btn-secondary" data-nk="petty">${P.ic('wallet')}کارت تنخواه</button></div>`,
+ onMount:m=>m.addEventListener('click',e=>{const b=e.target.closest('[data-nk]');if(!b)return;P.close();const k=b.dataset.nk,CR=window.CashReal;
+  if(k==='card')return CR?.accountForm?CR.accountForm():P.toast('فرم صندوق بارگذاری نشده است','alert-triangle');if(k==='cash')return CR?.personForm?CR.personForm():P.toast('فرم صندوق بارگذاری نشده است','alert-triangle');
+  if(k==='place')return editAccount('payment:');if(k==='petty')return window.PettyEntry?.card?window.PettyEntry.card():P.toast('فرم تنخواه بارگذاری نشده است','alert-triangle')})})}
 function editAccount(key){const [kind,id]=[key.slice(0,key.indexOf(':')),key.slice(key.indexOf(':')+1)],CR=window.CashReal;
  if(kind==='account')return CR?.accountForm?CR.accountForm(id):P.toast('فرم صندوق بارگذاری نشده است','alert-triangle');
  if(kind==='cash')return CR?.personForm?CR.personForm(id):P.toast('فرم صندوق بارگذاری نشده است','alert-triangle');
  if(kind==='payment')return window.SettingsReal?.payForm?window.SettingsReal.payForm():P.toast('فرم محل‌های پرداخت بارگذاری نشده است','alert-triangle');
  if(kind==='petty')return window.PettyEntry?.card?window.PettyEntry.card(id):P.toast('فرم تنخواه بارگذاری نشده است','alert-triangle')}
-function mergeForm(){const src=ledgerSrc(),all=FW.accountRows(src).filter(r=>!r.aliasOf),rows=all.filter(r=>r.type!=='petty'),bal=new Map(FW.accountLedger(src,{to:today()}).map(r=>[r.key,r])),opt=(n,list)=>`<select class="select" name="${n}"><option value="">انتخاب</option>${list.map(r=>`<option value="${esc(r.key)}">${esc(TYPE_L[r.type]+': '+r.name)}</option>`).join('')}</select>`;
+function mergeForm(){const src=ledgerSrc(),all=FW.accountRows(src).filter(r=>!r.aliasOf),rows=all.filter(r=>r.type!=='petty'),bal=new Map(FW.accountLedger(src,{to:today()}).map(r=>[r.key,r])),opt=(n,list)=>`<select class="select" name="${n}"><option value="">انتخاب</option>${list.map(r=>`<option value="${esc(r.key)}">${esc(r.label+' ('+TYPE_L[r.type]+')')}</option>`).join('')}</select>`;
  if(rows.length<2)return P.toast('دست‌کم دو حساب لازم است','info');
  form({title:'یکی کردن دو حساب',ok:'یکی کن',body:`<div class="form-grid">${P.field('حساب اصلی (نامی که می‌ماند) *',opt('to',all))}${P.field('همان حساب با نام دیگر *',opt('from',rows.filter(r=>!A(r.aliases).length)))}</div><div id="amPrev" style="font-size:13px"></div>${P.note('هیچ ثبتی در صندوق، خرید یا مالی تغییر نمی‌کند و شناسه‌ها همان می‌مانند. از این به بعد گردش، ماندهٔ اول و تنظیمات «نام دیگر» زیر حساب اصلی حساب می‌شود و در فرم‌های تازهٔ مالی فقط حساب اصلی پیشنهاد می‌شود. با «جدا کردن» به حالت قبل برمی‌گردد.','info')}`,
   onMount:m=>{const b=P.$('.modal-body',m)||m,show=()=>{const f=v(m,'from'),t=v(m,'to'),rf=bal.get(f),rt=bal.get(t);P.$('#amPrev',b).innerHTML=f&&t?(f===t?'<span class="neg">دو حساب یکی است</span>':`ماندهٔ «${esc(rt?.name||t)}»: ${T(rt?.balance||0)} + ماندهٔ «${esc(rf?.name||f)}»: ${T(rf?.balance||0)} = <b>ماندهٔ حساب یکی‌شده ${T((rt?.balance||0)+(rf?.balance||0))} ${P.U()}</b>${rf?.opening&&rt?.opening?' <span class="neg">— هر دو «ماندهٔ اول» دارند؛ اول یکی را ابطال کنید</span>':''}`):''};b.addEventListener('change',show)},
@@ -255,8 +277,8 @@ function accountDetail(key){const r=FW.accountLedger(ledgerSrc(),{from:st.af,to:
  P.modal({title:'گردش '+esc(r.name),size:'wide',body:`<div class="minis"><div class="mini"><small>ابتدای بازه</small><b>${T(r.start)}</b></div><div class="mini"><small>ورود</small><b>${T(r.in)}</b></div><div class="mini"><small>خروج</small><b>${T(r.out)}</b></div><div class="mini"><small>مانده</small><b>${T(r.balance)}</b></div></div>
   <div class="table-wrap mt" style="max-height:56vh;overflow:auto">${P.table(['تاریخ','شرح','منبع',{t:'ورود',m:1},{t:'خروج',m:1},{t:'مانده',m:1},''],r.moves.map(m=>{run+=m.amount;return[fa(m.date),esc(m.desc),esc(SRC_L[m.source]||m.source),m.amount>0?T(m.amount):'',m.amount<0?T(-m.amount):'',T(run),m.source==='transfer'&&canW()&&tr.includes(m.ref)?`<button class="btn btn-ghost btn-sm" data-vtr="${esc(m.ref)}">ابطال</button>`:'']}),{empty:'گردشی در این بازه نیست'})}</div>${r.opening&&r.type!=='petty'&&canW()?`<p class="muted" style="font-size:12px">ماندهٔ اول ${T(r.opening.amount)} در ${fa(r.opening.date)} — <a href="#" data-vop="${esc(r.opening.id)}">ابطال</a></p>`:''}`,
   onMount:m=>m.addEventListener('click',e=>{const b=e.target.closest('[data-vtr],[data-vop]');if(!b)return;e.preventDefault();P.close();voidForm(b.dataset.vtr?'ابطال انتقال':'ابطال ماندهٔ اول','',(d,c,rs)=>FW.voidTransfer(d,c,{id:b.dataset.vtr||b.dataset.vop,reason:rs}),'ابطال شد')})})}
-const allAcc=()=>FW.accountRows(ledgerSrc()).filter(r=>r.active&&!r.aliasOf&&r.type!=='petty').map(r=>[r.key,`${TYPE_L[r.type]}: ${r.name}`]);
-const accSel2=(n,sel='')=>`<select class="select" name="${n}"><option value="">انتخاب</option>${allAcc().map(([k,l])=>`<option value="${esc(k)}" ${k===sel?'selected':''}>${esc(l)}</option>`).join('')}</select>`;
+const allAcc=()=>accounts();
+const accSel2=(n,sel='')=>`<select class="select" name="${n}">${accountOptions(sel,{blank:'انتخاب'})}</select>`;
 function transferForm(pre={}){form({title:pre.title||'انتقال بین حساب‌ها',ok:'ذخیره روی سرور',body:`<div class="form-grid">${P.field('از *',accSel2('from',pre.from||''))}${P.field('به *',accSel2('to',pre.to||''))}${P.field('مبلغ *',P.money('amt',''))}${P.field('تاریخ *',dateIn())}</div>${P.field('توضیح','<input class="input" name="notes" placeholder="مثلاً واریز نقد مهران به حساب">')}${P.note('انتقال سود یا هزینه نیست؛ فقط جای پول را عوض می‌کند (مثلاً نقدی که نزد کسی است به حساب بانک واریز شود).','info')}`,
  onSave:(m,btn)=>{const n=k=>allAcc().find(x=>x[0]===k)?.[1]||'',x={fromKey:v(m,'from'),toKey:v(m,'to'),fromName:n(v(m,'from')),toName:n(v(m,'to')),amountToman:P.num(v(m,'amt')),date:E.D(P.en(v(m,'date'))),notes:v(m,'notes')};save(btn,{action:'FINANCE_TRANSFER_ADDED',details:{},mutate:(d,c)=>FW.addTransfer(d,c,x),done:e=>`انتقال ${P.mt(e.amountToman)} ${P.U()} ثبت شد`})}})}
 function openingForm(){form({title:'ماندهٔ اول حساب',ok:'ذخیره روی سرور',body:`<div class="form-grid">${P.field('حساب *',accSel2('acc'))}${P.field('تاریخ *',dateIn('date',today().slice(0,8)+'01'),'مانده در ابتدای این روز')}${P.field('مبلغ *',`<input class="input num" name="amt" placeholder="منفی هم می‌شود" data-money>`)}</div>${P.field('شرح *','<input class="input" name="notes" placeholder="مثلاً طبق صورت‌حساب بانک / شمارش نقد">')}${P.note('گردش‌های قبل از این تاریخ داخل همین مانده حساب می‌شوند. ماندهٔ تازه جای قبلی را می‌گیرد و قبلی ابطال‌شده می‌ماند.','info')}`,
@@ -264,7 +286,7 @@ function openingForm(){form({title:'ماندهٔ اول حساب',ok:'ذخیره
 function accountsMount(root){const on=(id,f)=>{const x=P.$('#'+id,root);if(x)x.onclick=f};on('acTr',transferForm);on('acOpen',openingForm);
  for(const [id,k] of [['acF','af'],['acT','at']]){const i=P.$('#'+id,root);if(i)i.onchange=()=>{const d=E.D(P.en(i.value));if(d){st[k]=d;P.render()}}}
  P.$$('.ac-pos',root).forEach(ps=>ps.onchange=()=>{if(!ps.value)return;const k=ps.value;if(S(FD().settings?.posAccountKey)&&!confirm('حساب کارتخوان‌ها عوض شود؟ پول کارتخوانِ همهٔ روزهای گذشته هم به حساب تازه می‌رود.')){P.render();return}save(ps,{action:'FINANCE_POS_ACCOUNT_SET',details:{},mutate:(d,c)=>FW.setPosAccount(d,c,{accountKey:k}),done:()=>'حساب کارتخوان‌ها تعیین شد'})});
- on('amMerge',mergeForm);on('amCard',()=>window.CashReal?.accountForm?window.CashReal.accountForm():P.toast('فرم صندوق بارگذاری نشده است','alert-triangle'));on('amPerson',()=>window.CashReal?.personForm?window.CashReal.personForm():P.toast('فرم صندوق بارگذاری نشده است','alert-triangle'));on('amPlaces',()=>editAccount('payment:'));
+ on('amMerge',mergeForm);on('amNew',newAccount);
  (P.$('#pnTab',root)||root).addEventListener('click',e=>{const ed=e.target.closest('[data-amed]');if(ed){e.stopPropagation();return editAccount(ed.dataset.amed)}const sp=e.target.closest('[data-amsplit]');if(sp){e.preventDefault();e.stopPropagation();return splitAccount(sp.dataset.amsplit)}const r=e.target.closest('[data-acc]');if(r)accountDetail(r.dataset.acc)})}
 
 /* =================== forecast and calculator (stage 7c) =================== */
@@ -354,9 +376,29 @@ const si=fin.tabs.findIndex(t=>t.id==='settings');
 fin.tabs.splice(si<0?fin.tabs.length:si,0,{id:'finset',label:'تنظیمات مالی',icon:'settings-2',liveOnly:true,desc:'دسته‌های هزینه، درآمد و بدهی؛ ارزش افزوده و ذخیرهٔ مالیات عملکرد',render:gate(setView),mount:root=>{if(FD())setMount(root)}});
 /* «ثبت جدید ← صندوق نقدی»: an expense paid from the cash box account (same form as the cash box tab) */
 const cashOut=()=>entryForm('expense',{acc:FW.cashBoxKey(ledgerSrc())||''});
-/* cost targets of the owner report (BL-035): % of net sales for materials, payroll and total cost (finance.settings.costTargets) */
-function costTargetsForm(){const t=window.ReportCore.costTargets(FD()),f=(k,l,h)=>P.field(l,`<div class="input-group"><input class="input num" name="${k}" value="${fa(t[k])}"><span class="suffix">٪ فروش</span></div>`,h);
- form({title:'هدف درصد هزینه‌ها',ok:'ذخیره روی سرور',body:`<div class="form-grid">${f('materials','بهای مواد','رستوران‌ها معمولاً ۲۸ تا ۳۵')}${f('payroll','حقوق و دستمزد','معمولاً ۲۰ تا ۳۰')}${f('total','کل هزینه','زیر ۱۰۰ یعنی سود؛ مثلاً ۹۰ = ۱۰٪ سود')}</div>${P.note('اگر درصد هر دوره یا ماه از هدف بالاتر برود، در «گزارش‌ها ← خلاصهٔ مالک» هشدار (زرد) و با فاصلهٔ بیشتر «بالاتر از هدف» (قرمز) نشان داده می‌شود.','info')}`,
-  onSave:(m,btn)=>{const x={materials:v(m,'materials'),payroll:v(m,'payroll'),total:v(m,'total')};save(btn,{action:'COST_TARGETS_SAVED',details:x,mutate:(d,c)=>FW.saveCostTargets(d,c,x),done:()=>'هدف درصد هزینه‌ها ذخیره شد'})}})}
-window.LedgerReal={costTargetsForm,accounts,accName,st,monthPnl,planData,ledgerSrc,cashOut,ready:()=>!!FD()};
+/* BL-108: cost heads (سرفصل) of the owner report and their target bands, % of net sales (finance.settings.costHeads;
+   ReportCore.costHeads). Replaces the three single targets of BL-035; until saved, those give the upper bounds. Each
+   expense category (settings list + the categories of the last six months, petty cash included) gets a head. */
+function costHeadsForm(){const RC=window.ReportCore,cfg=RC.costHeads(FD()),fc=FW.config(FD()),heads=cfg.heads.filter(h=>!h.noTarget);
+ let recent=[];try{recent=(DR()?.months?.()||[]).slice(-6).flatMap(x=>A(monthPnl(x.k).expenses).map(e=>S(e.category)))}catch(e){}
+ const cats=[...new Set([...fc.expenseCategories.filter(c=>c!==FW.STAFF_MEAL),...recent].filter(Boolean))];
+ const inp=(n,x)=>`<input class="input num" name="${n}" value="${x===null||x===undefined?'':fa(x)}" style="width:76px" inputmode="decimal">`;
+ const hrow=h=>`<tr data-h="${esc(h.id)}"${h.custom?' data-custom="1"':''}><td>${h.custom?`<input class="input" name="hl" value="${esc(h.label)}" placeholder="نام سرفصل">`:esc(h.label)}</td><td>${inp('hmin',h.min)}</td><td>${inp('hmax',h.max)}</td><td>${h.custom?`<button type="button" class="btn btn-ghost btn-sm" data-hdel title="حذف این سرفصل">${P.ic('trash-2')}</button>`:''}</td></tr>`;
+ const srow=(k,b)=>`<tr data-s="${k}"><td><b>${esc(b.label)}</b>${b.up?'<small class="muted" style="display:block">کمتر از حداقل = هشدار</small>':''}</td><td>${inp('smin',b.min)}</td><td>${inp('smax',b.max)}</td><td></td></tr>`;
+ const opts=sel=>heads.map(h=>`<option value="${esc(h.id)}"${h.id===sel?' selected':''}>${esc(h.label)}</option>`).join('');
+ const crow=c=>`<tr data-c="${esc(c)}"><td>${esc(c)}</td><td><select class="select" name="cmap">${opts(cfg.map[c]||RC.headOf({...cfg,map:{}},c))}</select></td></tr>`;
+ const th='<thead><tr><th>سرفصل</th><th>حداقل ٪</th><th>حداکثر ٪</th><th></th></tr></thead>';
+ form({title:'سرفصل‌ها و بازهٔ هدف هزینه‌ها',size:'wide',ok:'ذخیره روی سرور',body:P.note('درصدها از فروش خالص (بدون مالیات) هستند. پیش‌فرض‌ها عددهای تجربی رایج رستوران‌اند، نه استاندارد رسمی؛ با تجربهٔ ماه‌های خودتان تنظیمشان کنید. درصد بالاتر از حداکثر هشدار (زرد) و با فاصلهٔ بیشتر «بالاتر از هدف» (قرمز) می‌گیرد.','info')+
+  `<div class="grid grid-2" style="align-items:start"><div><h4 style="margin:0 0 var(--s2)">بازهٔ هر سرفصل</h4><div class="table-wrap"><table class="table" id="chH">${th}<tbody>${heads.map(hrow).join('')}</tbody><tbody>${Object.entries(cfg.sums).map(([k,b])=>srow(k,b)).join('')}</tbody></table></div>
+  <button type="button" class="btn btn-sm mt" id="chAdd">${P.ic('plus')}سرفصل تازه</button></div>
+  <div><h4 style="margin:0 0 var(--s2)">هر دستهٔ هزینه در کدام سرفصل؟</h4><div class="table-wrap"><table class="table" id="chC"><thead><tr><th>دستهٔ هزینه</th><th>سرفصل</th></tr></thead><tbody>${cats.map(crow).join('')}</tbody></table></div>
+  <span class="hint">پیشنهاد اولیه از نام دسته است؛ «بیمه» به‌عنوان بیمهٔ پرسنل در «حقوق» آمده و خرید میوه و لبنیات تنخواه در «بهای مواد». دستهٔ تازه از «مالی ← تنظیمات مالی» اضافه می‌شود.</span></div></div>`,
+  onMount:m=>{const tb=P.$('#chH tbody',m);P.$('#chAdd',m).onclick=()=>{tb.insertAdjacentHTML('beforeend',hrow({id:'',label:'',min:0,max:0,custom:1}));window.lucide?.createIcons?.()};
+   m.addEventListener('click',e=>{const d=e.target.closest('[data-hdel]');if(d)d.closest('tr').remove()})},
+  onSave:(m,btn)=>{const rv=(tr,n)=>P.en(P.$(`[name=${n}]`,tr)?.value??'');
+   const hs=P.$$('#chH tr[data-h]',m).map(tr=>{const custom=!!tr.dataset.custom,id=tr.dataset.h,base=heads.find(h=>h.id===id);return{id,label:custom?S(P.$('[name=hl]',tr).value):base?.label,custom,min:rv(tr,'hmin'),max:rv(tr,'hmax')}}).filter(h=>!h.custom||h.label);
+   const sm={};for(const tr of P.$$('#chH tr[data-s]',m))sm[tr.dataset.s]={min:rv(tr,'smin'),max:rv(tr,'smax')};
+   const auto={...cfg,map:{}},map={};for(const tr of P.$$('#chC tr[data-c]',m)){const c=tr.dataset.c,id=P.$('[name=cmap]',tr).value;if(id&&id!==RC.headOf(auto,c))map[c]=id}
+   const x={heads:hs,map,...sm};save(btn,{action:'COST_HEADS_SAVED',details:{heads:hs.length,mapped:Object.keys(map).length},mutate:(d,c)=>FW.saveCostHeads(d,c,x),done:()=>'سرفصل‌ها و بازهٔ هدف ذخیره شد'})}})}
+window.LedgerReal={costHeadsForm,accounts,accName,accountOptions,accountChoices,st,monthPnl,planData,ledgerSrc,cashOut,ready:()=>!!FD()};
 })();
