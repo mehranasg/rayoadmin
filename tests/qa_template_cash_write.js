@@ -76,4 +76,14 @@ ok(C.voidEntry(e,'اشتباه',ctx()).status==='void','custody entry void');
  d0.reports.push(s1);const s2=C.buildReport(d0,{...base1,date:'1405/08/12',notes:'اصلاح'},ctx({staff,old:s1}));ok(s2.notes==='اصلاح'&&s2.registeredByPersonnelId==='EMP-9','own unreviewed report edited');
  throws(()=>C.buildReport(d0,{...base1,date:'1405/08/12'},ctx({staff:{personnelId:'EMP-8',name:'دیگری'},old:s1})),/خودتان/,'another person cannot edit it');
  throws(()=>C.buildReport(d0,{...base1,date:'1405/08/12'},ctx({staff,old:{...s1,managerReview:'بررسی شده'}})),/بررسی شده/,'reviewed report locked for staff')}
+// BL-116: tips divided among the staff in the report itself
+{const d0={...doc,reports:[]},tb={...base1,date:'1405/08/13',tipHall:300000,tipValet:100000};
+ const r=C.buildReport(d0,{...tb,tipSplits:[{amount:300000,note:'سالن',participants:[{personnelId:'P1',name:'علی'},{personnelId:'P2',name:'سارا'},{personnelId:'P1',name:'علی'}]},{amount:'',participants:[]}]},ctx());
+ ok(r.tipSplits.length===1&&r.tipSplits[0].participants.length===2&&r.tipSplits[0].amount===300000&&r.tipSplits[0].id,'tip split saved; empty rows dropped; a person once per row');
+ ok(C.tipTotal(r)===400000&&C.tipSplitsOf(r).length===1,'tip total and valid rows');
+ throws(()=>C.buildReport(d0,{...tb,tipSplits:[{amount:300000,participants:[{personnelId:'P1'}]},{amount:200000,participants:[{personnelId:'P2'}]}]},ctx()),/بیشتر است/,'split cannot be more than the tips');
+ throws(()=>C.buildReport(d0,{...tb,tipSplits:[{amount:100000,participants:[]}]},ctx()),/یک نفر/,'a row needs people');
+ throws(()=>C.buildReport(d0,{...tb,tipSplits:[{amount:0,participants:[{personnelId:'P1'}]}]},ctx()),/مبلغ/,'a row needs an amount');
+ const e=C.buildReport({...d0,reports:[r]},{...tb,tipSplits:[]},ctx({old:r}));ok(Array.isArray(e.tipSplits)&&!e.tipSplits.length,'edit can clear the split');
+ const k=C.buildReport({...d0,reports:[r]},{...tb,tipSplits:r.tipSplits},ctx({old:r}));ok(k.tipSplits[0].id===r.tipSplits[0].id,'edit keeps the row id')}
 console.log(`qa_template_cash_write: ${pass} passed, ${fail} failed`);process.exit(fail?1:0);

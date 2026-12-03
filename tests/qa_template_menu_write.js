@@ -117,6 +117,17 @@ ok(d.settings.categoryTargets['نوشیدنی']===28&&d.settings.priceIncrementT
 throws(()=>MW.saveSettings(d,ctx(),{targets:{'نوشیدنی':0}}),/بین ۱ و ۱۰۰/,'target out of range refused');
 throws(()=>MW.saveSettings(d,ctx(),{targets:{'ناموجود':30}}),/در منو نیست/,'unknown category refused');
 
+// 4b. label-priced (corporate) items: no target, no suggestion, never «above target»
+{const d=doc(),n=()=>MW.metrics(d,d.menuItems[1]);
+ ok(n().over===true&&n().suggested>0&&!n().fixed,'a normal drink over its target is flagged with a suggested price');
+ d.menuItems[1].labelPriceOnly=true;ok(n().fixed&&n().fixedBy==='item'&&n().over===false&&n().suggested===0&&near(n().ratio,37.5)&&n().margin===50000,'item flag: kept out of «above target», no suggestion; ratio and margin still shown');
+ d.menuItems[1].labelPriceOnly=false;MW.saveSettings(d,ctx(),{labelCategories:['نوشیدنی']});
+ ok(d.settings.labelPriceCategories.join()==='نوشیدنی'&&n().fixedBy==='category'&&!n().over&&!MW.metrics(d,d.menuItems[0]).fixed,'category marked in settings covers its items only');
+ throws(()=>MW.saveSettings(d,ctx(),{labelCategories:['نوشیدنی']}),/تغییری/,'same category list = no change');
+ throws(()=>MW.saveSettings(d,ctx(),{labelCategories:['ناموجود']}),/در منو نیست/,'unknown category refused');
+ MW.saveSettings(d,ctx(),{labelCategories:[]});ok(!n().fixed,'unticking the category restores the target');
+ ok(MW.labelPriced(d,{name:'كوكا  زیرو'})==='name'&&MW.labelPriced(d,{name:'کوکا زیرو',labelPriceOnly:false})===''&&MW.labelPriced(d,{name:'موهیتو'})==='','known names only while the flag was never saved; an explicit false wins');}
+
 // 5. protected save, module pricing
 (async()=>{const server={text:JSON.stringify(doc()),saves:0};
  const io={module:'pricing',validate:MW.validPricing,load:async()=>JSON.parse(server.text),save:async x=>{server.saves++;server.text=JSON.stringify(x)},actor:()=>'qa-admin',pricing:()=>null};
@@ -128,4 +139,9 @@ throws(()=>MW.saveSettings(d,ctx(),{targets:{'ناموجود':30}}),/در منو
  {const d=doc();d.ingredients[0].recipeUnit='کیلوگرم';const c=ctx();MW.saveRecipe(d,c,{menuId:'MENU-1',lines:[{ingredientId:'ING-1',quantity:0.15,entryUnit:'گرم',entryQuantity:150},{ingredientId:'ING-2',quantity:1}]});
   const l=d.recipes.find(r=>r.menuItemId==='MENU-1'&&r.ingredientId==='ING-1');ok(l.quantity===0.15&&l.entryUnit==='گرم'&&l.entryQuantity===150,'recipe line typed as 150 g keeps 0.15 kg and how it was typed');
   MW.saveRecipe(d,ctx(),{menuId:'MENU-1',lines:[{ingredientId:'ING-1',quantity:0.2},{ingredientId:'ING-2',quantity:1}]});const l2=d.recipes.find(r=>r.menuItemId==='MENU-1'&&r.ingredientId==='ING-1');ok(l2.quantity===0.2&&l2.entryUnit===undefined,'typed in the base unit again: the entry unit is dropped');}
+ {const d=doc(),i=d.ingredients[0];Object.assign(i,{status:'غیرفعال',isArchived:true,archivedAt:'T0',archivedBy:'u',archiveReason:'پاک‌سازی'});const c=ctx();const o=MW.restoreIngredient(d,c,{id:i.id});
+  ok(o.code===i.code&&i.status==='فعال'&&!i.isArchived&&!('archivedAt' in i)&&i.archiveHistory.length===1&&i.archiveHistory[0].reason==='پاک‌سازی'&&c.auditExtra.before.isArchived===true,'restore: archived item active again, archive stamp kept in archiveHistory, before in audit');
+  throws(()=>MW.restoreIngredient(d,ctx(),{id:i.id}),/آرشیو نیست/,'restore of an active item refused');
+  const j=d.ingredients[1];Object.assign(j,{status:'غیرفعال',isArchived:true,mergedInto:i.id});throws(()=>MW.restoreIngredient(d,ctx(),{id:j.id}),/ادغام/,'restore of a merged item refused');
+  delete j.mergedInto;j.name=i.name+'';const k={...j,id:'ING-X',name:'نام تکراری',isArchived:true,status:'غیرفعال'};d.ingredients.push(k,{...i,id:'ING-Y',code:'999',name:'نام تکراری',isArchived:false});throws(()=>MW.restoreIngredient(d,ctx(),{id:'ING-X'}),/قلم فعال دیگری/,'restore refused when an active item has the name')}
  console.log(`qa_template_menu_write: ${pass} passed, ${fail} failed`);process.exit(fail?1:0)})();

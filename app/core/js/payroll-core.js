@@ -40,13 +40,18 @@ const LEGACY_REASON={'اصلاح پرداخت':'salary','تعدیل تسویه �
 const DEF_ITEMS=[{title:'جریمه',kind:'deduction'},{title:'کسر تأخیر',kind:'deduction'},{title:'پاداش',kind:'addition'}];
 const LEGACY_ITEM={'تشویقی':'addition'};
 const DEF_METHODS=['نقدی','کارت به کارت','واریز به حساب'];
+/* general heads with a free title (BL-117, owner 2026-12-03: «برای هر چیزی سرفصل باز نکنم»): a payment outside payroll
+   and an addition to the salary, always offered unless the settings list the same title (then the settings decide,
+   e.g. inactive). The title of each row goes to notes / reason. */
+const OTHER_REASON={title:'سایر پرداخت‌ها',kind:'other'},OTHER_ITEM={title:'سایر (اضافه به حقوق)',kind:'addition'};
 const cleanList=(l,kinds)=>A(l).map(x=>({title:S(x?.title),kind:kinds[x?.kind]?x.kind:'',active:x?.active!==false})).filter(x=>x.title&&x.kind);
+const withHead=(l,h)=>l.some(x=>x.title===h.title)?l:[...l,{...h,active:true,builtin:true}];
 function config(hr){const s=hr?.settings||{},y=N(s.payrollStartYear),m=N(s.payrollStartMonth);
  const reasons=cleanList(s.paymentReasons,KINDS),items=cleanList(s.payrollItemTypes,ITEM_KINDS),methods=A(hr?.lists?.paymentMethods).map(S).filter(Boolean);
  return{start:y>1300&&m>=1&&m<=12?{year:y,month:m}:null,overtimeFactor:N(s.overtimeFactor)>0?N(s.overtimeFactor):1.4,
   menuStaff:Math.min(100,Math.max(0,N(s.menuCreditDiscountPercent))),menuManagers:Math.min(100,Math.max(0,set(s.menuDiscountPercentManagers)?N(s.menuDiscountPercentManagers):N(s.menuCreditDiscountPercent))),
   menuCredit:Math.max(0,N(s.defaultMonthlyCredit)),tipStep:set(s.tipShareRoundingStep)?Math.max(0,N(s.tipShareRoundingStep)):5000,advanceWarnPercent:set(s.advanceWarnPercent)?Math.max(0,N(s.advanceWarnPercent)):50,
-  reasons:reasons.length?reasons:DEF_REASONS.map(x=>({...x,active:true})),items:items.length?items:DEF_ITEMS.map(x=>({...x,active:true})),methods:methods.length?methods:DEF_METHODS.slice()}}
+  reasons:withHead(reasons.length?reasons:DEF_REASONS.map(x=>({...x,active:true})),OTHER_REASON),items:withHead(items.length?items:DEF_ITEMS.map(x=>({...x,active:true})),OTHER_ITEM),methods:methods.length?methods:DEF_METHODS.slice()}}
 function reasonKind(hr,pay,cfg=config(hr)){if(pay?.tipSettlement===true)return'tip';if(KINDS[pay?.reasonKind])return pay.reasonKind;const t=S(pay?.type),r=cfg.reasons.find(x=>x.title===t);if(r)return r.kind;if(LEGACY_REASON[t])return LEGACY_REASON[t];if(t==='مساعده')return'advance';if(/انعام/.test(t))return'tip';return'salary'}
 function itemKind(hr,item,cfg=config(hr)){const t=S(item?.type),r=cfg.items.find(x=>x.title===t);if(r)return r.kind;if(LEGACY_ITEM[t])return LEGACY_ITEM[t];return /جریمه|کسر/.test(t)?'deduction':'addition'}
 const isManager=p=>S(p?.section)==='مدیریت'||S(p?.personnelGroup)==='مدیریت';
@@ -130,7 +135,21 @@ function tipStep(g,hr){const s=N(g?.shareRoundingStep);if(s>0)return s;if(!hr)re
 function tipShares(g,hr){const ps=A(g?.participants),w=ps.reduce((a,x)=>a+(N(x.weight)||1),0)||1,step=ps.length>1?tipStep(g,hr):0;return ps.map(x=>{const raw=N(g.totalAmount)*(N(x.weight)||1)/w;return{personnelId:x.personnelId,raw,amount:step?Math.floor(raw/step+1e-9)*step:raw}})}
 const tipRoundDiff=(g,hr)=>N(g?.totalAmount)-tipShares(g,hr).reduce((a,x)=>a+x.amount,0);
 const startDate=hr=>{const s=config(hr).start;return s?`${s.year}/${pad(s.month)}/01`:''};
-const tipGroupsFrom=hr=>{const s=startDate(hr);return s?A(hr?.tipGroups).filter(g=>!VOID.includes(S(g.status))&&D(g.receiveDate)>=s):[]};
+/* tips divided in the cash report itself (BL-116, cashreport reports[].tipSplits, rial): one tip group per row, read only
+   (edited with the report). Shares are always rounded down to the tip step, like a tip recorded from now on. The cash
+   reports come from a source set with useCashReports (the panel: the connected data, InvControl.state.raw.cashreport). */
+let cashSrc=()=>typeof window!=='undefined'?window.InvControl?.state?.raw?.cashreport:null;
+function useCashReports(fn){cashSrc=typeof fn==='function'?fn:()=>null}
+const CASH_TIP_TYPE='گزارش صندوق';
+function cashTipGroups(cr){const CW=typeof window!=='undefined'?window.CashWrite:null,live=r=>r&&r.isArchived!==true&&!['void','deleted','ابطال‌شده'].includes(S(r.status));
+ const rs=CW?.reports?CW.reports(cr):A(cr?.reports).filter(live),out=[];
+ for(const r of rs){const d=D(r.date);if(!d)continue;A(r.tipSplits).forEach((x,i)=>{const ps=A(x?.participants).filter(q=>S(q?.personnelId));if(!(N(x?.amount)>0)||!ps.length)return;
+  out.push({id:`CRT-${r.id}-${i+1}`,receiveDate:d,type:CASH_TIP_TYPE,totalAmount:N(x.amount)/10,receiveMethod:'داخل صندوق',status:'ثبت‌شده',participants:ps.map(q=>({personnelId:S(q.personnelId),weight:1})),
+   shareRoundingStep:TIP_STEP,notes:S(x.note),source:'cashreport',cashReportId:r.id,createdBy:S(r.registeredByName),readOnly:true})})}
+ return out}
+/* every tip group: recorded (personnel tipGroups) + divided in the cash reports */
+const allTipGroups=hr=>{let c=[];try{c=cashTipGroups(cashSrc())}catch(_){c=[]}return[...A(hr?.tipGroups),...c]};
+const tipGroupsFrom=hr=>{const s=startDate(hr);return s?allTipGroups(hr).filter(g=>!VOID.includes(S(g.status))&&D(g.receiveDate)>=s):[]};
 const tipPaymentsFrom=hr=>{const s=startDate(hr),cfg=config(hr);return s?A(hr?.payments).filter(x=>!isVoid(x)&&D(x.date)>=s&&reasonKind(hr,x,cfg)==='tip'):[]};
 function tipLedger(hr,pid){const byMonth={};let earned=0;for(const g of tipGroupsFrom(hr)){const sh=tipShares(g,hr).find(x=>x.personnelId===pid);if(!sh)continue;const k=D(g.receiveDate).slice(0,7);byMonth[k]=(byMonth[k]||0)+sh.amount;earned+=sh.amount}
  const pays=tipPaymentsFrom(hr).filter(x=>x.personnelId===pid),paid=pays.reduce((a,x)=>a+N(x.amount),0);return{earned,paid,balance:earned-paid,byMonth,payments:pays}}
@@ -158,7 +177,9 @@ function saveSettings(hr,ctx,x){hr.settings=hr.settings||{};hr.lists=hr.lists||{
  const f=N(x.overtimeFactor);if(!(f>=1&&f<=3))throw Error('ضریب اضافه‌کار باید بین ۱ و ۳ باشد');
  const pc=v=>{const n=N(v);if(!(n>=0&&n<=100))throw Error('درصد باید بین ۰ و ۱۰۰ باشد');return n};
  const clean=(l,kinds,what)=>{const out=[],seen=new Set;for(const r of A(l)){const t=S(r.title);if(!t)continue;if(seen.has(t))throw Error(`${what} «${t}» تکراری است`);if(!kinds[r.kind])throw Error(`نوع ${what} «${t}» را انتخاب کنید`);seen.add(t);out.push({title:t,kind:r.kind,active:r.active!==false})}return out};
- const reasons=clean(x.reasons,KINDS,'علت پرداخت'),items=clean(x.items,ITEM_KINDS,'نوع جریمه/پاداش'),methods=[...new Set(A(x.methods).map(S).filter(Boolean))];
+ /* a built-in general head stays out of the stored list while it is active (it is always offered); kept when deactivated */
+ const unHead=l=>A(l).filter(r=>!(r?.builtin===true&&r.active!==false));
+ const reasons=clean(unHead(x.reasons),KINDS,'علت پرداخت'),items=clean(unHead(x.items),ITEM_KINDS,'نوع جریمه/پاداش'),methods=[...new Set(A(x.methods).map(S).filter(Boolean))];
  for(const k of ['advance','salary','tip'])if(!reasons.some(r=>r.active&&r.kind===k))throw Error(`حداقل یک علت پرداخت فعال از نوع «${KINDS[k]}» لازم است`);
  if(!items.some(r=>r.active&&r.kind==='deduction')||!items.some(r=>r.active&&r.kind==='addition'))throw Error('حداقل یک نوع فعال «کسر از حقوق» و یک نوع «اضافه به حقوق» لازم است');
  if(!methods.length)throw Error('حداقل یک روش پرداخت لازم است');
@@ -176,7 +197,7 @@ function itemSalaryMonth(hr,date,today){let [y,m]=ymOf(date);if(!y)return null;l
 
 /* ---------- archive (months before the start): recorded data as it is ---------- */
 function archive(hr){const s=startDate(hr);if(!s)return null;const before=d=>{const x=D(d);return x&&x<s},beforeYM=(y,m)=>N(y)>0&&code(y,m)<startCode(hr),nm=id=>A(hr.personnel).find(p=>p.id===id)?.name||id;
- const groups=A(hr.tipGroups).filter(g=>before(g.receiveDate)),shares={};for(const g of groups){if(VOID.includes(S(g.status)))continue;for(const x of tipShares(g)){const k=D(g.receiveDate).slice(0,7)+'|'+x.personnelId;shares[k]=(shares[k]||0)+x.amount}}
+ const groups=allTipGroups(hr).filter(g=>before(g.receiveDate)),shares={};for(const g of groups){if(VOID.includes(S(g.status)))continue;for(const x of tipShares(g)){const k=D(g.receiveDate).slice(0,7)+'|'+x.personnelId;shares[k]=(shares[k]||0)+x.amount}}
  return{start:s,
   tipShares:Object.entries(shares).map(([k,v])=>{const [mo,pid]=k.split('|');return{month:mo,personnelId:pid,name:nm(pid),amount:Math.round(v)}}).sort((a,b)=>a.month.localeCompare(b.month)||a.name.localeCompare(b.name,'fa')),
   tipGroups:groups.map(g=>({id:g.id,date:D(g.receiveDate),type:S(g.type),amount:N(g.totalAmount),method:S(g.receiveMethod),status:S(g.status),people:A(g.participants).map(x=>nm(x.personnelId)).join('، '),notes:S(g.notes)})),
@@ -237,7 +258,7 @@ function checkPayment(hr,x,today,pending=[]){const cfg=config(hr),errors=[],warn
 /* list: [{personnelId, reason, year, month, date, amount, method, accountKey, tracking, notes, finalSettlement, recordBonus}] */
 function addPayments(hr,ctx,list,today){if(!A(list).length)throw Error('پرداختی برای ثبت نیست');hr.payments=A(hr.payments);hr.penaltiesRewards=A(hr.penaltiesRewards);const made=[];
  for(const x of list){/* earlier rows of the same save are already in hr.payments */const c=checkPayment(hr,x,today);if(c.errors.length)throw Error((A(hr.personnel).find(p=>p.id===x.personnelId)?.name||'')+': '+c.errors[0]);
-  const pay={id:uid('PAY',hr.payments),date:D(x.date),salaryYear:c.year,salaryMonth:c.month,personnelId:S(x.personnelId),type:S(x.reason),reasonKind:c.kind,amount:Math.round(N(x.amount)),method:S(x.method),accountKey:S(x.accountKey),sourceAccount:'',tracking:S(x.tracking),registeredBy:ctx.actor,referenceCode:'',notes:S(x.notes),sourcePayrollClosureId:closureOf(hr,c.year,c.month)?.id||'',sourceKey:`payroll:${S(x.personnelId)}:${c.year}:${c.month}`,...(x.finalSettlement===true&&c.kind==='salary'?{finalSettlement:true}:{}),...(S(x.paidByName)?{paidByName:S(x.paidByName).slice(0,60)}:{}),createdAt:ctx.at,createdBy:ctx.actor};
+  const pay={id:uid('PAY',hr.payments),date:D(x.date),salaryYear:c.year,salaryMonth:c.month,personnelId:S(x.personnelId),type:S(x.reason),reasonKind:c.kind,amount:Math.round(N(x.amount)),method:S(x.method),accountKey:S(x.accountKey),sourceAccount:'',tracking:S(x.tracking),registeredBy:ctx.actor,referenceCode:'',notes:S(x.notes),sourcePayrollClosureId:closureOf(hr,c.year,c.month)?.id||'',sourceKey:`payroll:${S(x.personnelId)}:${c.year}:${c.month}`,...(x.finalSettlement===true&&c.kind==='salary'?{finalSettlement:true}:{}),...(S(x.paidByName)?{paidByName:S(x.paidByName).slice(0,60)}:{}),...(S(x.title)?{title:S(x.title).slice(0,80)}:{}),createdAt:ctx.at,createdBy:ctx.actor};
   if(x.recordBonus===true&&c.kind==='salary'){const row={id:uid('PR',hr.penaltiesRewards),date:pay.date,personnelId:pay.personnelId,type:pay.type,amount:pay.amount,reason:pay.notes||'پاداش پرداخت‌شده',status:'تاییدشده',approvedBy:ctx.actor,notes:'',year:c.year,month:c.month,source:'payment',sourceId:pay.id,createdAt:ctx.at,createdBy:ctx.actor};hr.penaltiesRewards.push(row);pay.bonusItemId=row.id}
   hr.payments.push(pay);made.push(pay)}
  ctx.auditExtra={payments:made.map(p=>p.id),total:made.reduce((s,p)=>s+p.amount,0)};return made}
@@ -248,5 +269,5 @@ function voidPayment(hr,ctx,{id,reason}){const p=A(hr.payments).find(x=>x.id===i
 
 window.PayrollCore={MONTHS,KINDS,ITEM_KINDS,DEF_REASONS,DEF_ITEMS,DEF_METHODS,N,D,label,code,monthLength,config,reasonKind,itemKind,isManager,menuTerms,menuShare,monthState,months,closureOf,isClosed,
  termsFor,contractOf,contractText,weeklyShifts,shiftEstimate,employedDays,adjOf,itemsOf,salaryPaymentsOf,inPayroll,calc,monthRows,monthSummary,earlierBalances,personMonths,
- TIP_STEP,tipStep,tipRoundDiff,tipShares,tipLedger,tipGroupsFrom,tipPaymentsFrom,sig,saveWork,saveSettings,itemSalaryMonth,archive,isVoid,forecast,checkPayment,addPayments,voidPayment,closeCheck,closeMonth,reopenMonth};
+ TIP_STEP,CASH_TIP_TYPE,useCashReports,cashTipGroups,allTipGroups,OTHER_REASON,OTHER_ITEM,tipStep,tipRoundDiff,tipShares,tipLedger,tipGroupsFrom,tipPaymentsFrom,sig,saveWork,saveSettings,itemSalaryMonth,archive,isVoid,forecast,checkPayment,addPayments,voidPayment,closeCheck,closeMonth,reopenMonth};
 })();

@@ -66,7 +66,7 @@ const PAY_F=['base','overtime','undertime','additions','deductions','menu','net'
 const groupName=p=>S(p?.personnelGroup)||S(p?.section)||'سایر';
 function payrollPeriod(PC,hr,keys,today){const byId=new Map(A(hr?.personnel).map(p=>[p.id,p])),people=new Map,groups=new Map,total=Object.fromEntries(PAY_F.map(f=>[f,0]));total.tips=0;
  const months=keys.map(k=>{const [y,m]=k.split('/').map(Number),state=PC.monthState(hr,y,m,today),o={k,state,people:0,hourly:0,fixed:0,tips:0,groups:{},flagged:0};for(const f of PAY_F)o[f]=0;
-  o.tips=A(hr?.tipGroups).filter(g=>!PC.isVoid(g)&&PC.D(g.receiveDate).slice(0,7)===k).reduce((s,g)=>s+N(g.totalAmount),0);total.tips+=o.tips;
+  o.tips=(PC.allTipGroups?PC.allTipGroups(hr):A(hr?.tipGroups)).filter(g=>!PC.isVoid(g)&&PC.D(g.receiveDate).slice(0,7)===k).reduce((s,g)=>s+N(g.totalAmount),0);total.tips+=o.tips;
   if(state==='before'||state==='future')return o;
   for(const r of PC.monthRows(hr,y,m)){const p=byId.get(r.personnelId),g=groupName(p);o.people++;if(r.contract?.type==='hourly')o.hourly++;else if(r.contract?.type==='fixed')o.fixed++;if(A(r.flags).length)o.flagged++;
    for(const f of PAY_F){o[f]+=N(r[f]);total[f]+=N(r[f])}o.groups[g]=(o.groups[g]||0)+N(r.net);groups.set(g,(groups.get(g)||0)+N(r.net));

@@ -78,7 +78,7 @@ function printProfile(m,p){const body=P.$('.modal-body',m).cloneNode(true);body.
  const d=fr.contentDocument;d.open();d.write(`<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>پروفایل ${esc(p.name)}</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;700&display=swap"><style>${css}</style></head><body>${html}</body></html>`);d.close();
  setTimeout(()=>{try{fr.contentWindow.focus();fr.contentWindow.print()}catch(e){P.toast('چاپ باز نشد: '+e.message,'alert-triangle')}},400)}
 function recordCard(id,f,t){const d=H(),inR=x=>{const k=E.D(x);return k&&k>=f&&k<=t};
- const tips=A(d.tipGroups).filter(g=>g.status!=='ابطال‌شده'&&inR(g.receiveDate)).flatMap(g=>PR.tipShares(g).filter(s=>s.id===id).map(s=>({g,a:s.amount})));
+ const tips=(window.PayrollCore?.allTipGroups?window.PayrollCore.allTipGroups(d):A(d.tipGroups)).filter(g=>g.status!=='ابطال‌شده'&&inR(g.receiveDate)).flatMap(g=>PR.tipShares(g).filter(s=>s.id===id).map(s=>({g,a:s.amount})));
  const pr=A(d.penaltiesRewards).filter(x=>x.personnelId===id&&inR(x.date)),vio=A(d.workViolations).filter(x=>x.personnelId===id&&inR(x.date)),lv=A(d.leaves).filter(x=>x.personnelId===id&&(inR(x.fromDate)||inR(x.toDate))),pays=A(d.payments).filter(x=>x.personnelId===id&&inR(x.date));
  const ok=x=>x.status!=='لغوشده'&&x.status!=='پیش‌نویس';
  return`<div class="minis"><div class="mini"><small>انعام</small><b>${T(tips.reduce((s,x)=>s+x.a,0))}</b></div><div class="mini"><small>تشویق</small><b>${T(pr.filter(x=>x.type!=='جریمه'&&ok(x)).reduce((s,x)=>s+Z(x.amount),0))}</b></div><div class="mini"><small>جریمه</small><b>${T(pr.filter(x=>x.type==='جریمه'&&ok(x)).reduce((s,x)=>s+Z(x.amount),0))}</b></div><div class="mini"><small>تخلف</small><b>${fa(vio.filter(x=>x.status!=='ابطال‌شده').length)}</b></div><div class="mini"><small>مرخصی (روز)</small><b>${fa(lv.filter(x=>x.status!=='لغوشده').reduce((s,x)=>s+Z(x.count),0))}</b></div><div class="mini"><small>پرداخت</small><b>${T(pays.reduce((s,x)=>s+Z(x.amount),0))}</b></div></div>
@@ -180,7 +180,7 @@ if(st){const r0=st.render,m0=st.mount;st.render=r=>IC_()?PR.gate(staffView)(r):r
 const rs={from:'',to:'',pid:'',sort:'tips'};
 function repMetrics(hr,pid,from,to){const PC=window.PayrollCore,inR=d=>{d=E.D(d);return!!d&&d>=from&&d<=to},dead=x=>/لغو|رد|ابطال|void/.test(S(x?.status));
  const salary=A(hr.payments).filter(p=>p.personnelId===pid&&!dead(p)&&inR(p.date)&&PC.reasonKind(hr,p)==='salary').reduce((a,p)=>a+Z(p.amount),0);
- let tips=0;for(const g of A(hr.tipGroups))if(!dead(g)&&inR(g.receiveDate)){const sh=PC.tipShares(g,hr).find(x=>x.personnelId===pid);if(sh)tips+=sh.amount}
+ let tips=0;for(const g of PC.allTipGroups(hr))if(!dead(g)&&inR(g.receiveDate)){const sh=PC.tipShares(g,hr).find(x=>x.personnelId===pid);if(sh)tips+=sh.amount}
  const items=A(hr.penaltiesRewards).filter(x=>x.personnelId===pid&&!dead(x)&&inR(x.date)),late=items.filter(x=>S(x.type)==='کسر تأخیر').reduce((a,x)=>a+Z(x.amount),0),fines=items.filter(x=>S(x.type)!=='کسر تأخیر'&&PC.itemKind(hr,x)==='deduction').reduce((a,x)=>a+Z(x.amount),0),rewards=items.filter(x=>PC.itemKind(hr,x)==='addition').reduce((a,x)=>a+Z(x.amount),0);
  const leaves=A(hr.leaves).filter(l=>l.personnelId===pid&&S(l.status)!=='لغوشده'&&E.D(l.toDate||l.fromDate)>=from&&E.D(l.fromDate||l.toDate)<=to).reduce((a,l)=>a+(Z(l.count)||1),0);
  const violations=A(hr.workViolations).filter(x=>x.personnelId===pid&&S(x.status)!=='ابطال‌شده'&&inR(x.date)).length;

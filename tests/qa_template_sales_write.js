@@ -46,4 +46,13 @@ ok(SW.addSales(I,ctx(),{p,pricing:pr}).added.length===1,'after void the range ca
 throws(()=>SW.addSales(inv(),ctx(),{p:{...p,to:'1405/07/31'},pricing:pr}),/نامعتبر/,'a date that does not exist (Mehr 31) is refused');
 // the engine spreads the new period over the days
 const M=E.build({inventory:{...I,stocktakes:[]},pricing:{...pr,recipes:[]}});ok(M.sales.some(s=>s.from==='1405/07/01'&&s.b-s.a===29),'engine sees the period over 30 days');
+// manual entry (Snapp: the export has no items): range + items + counts
+{const I=inv(),pr=pricing(),c=ctx();const rec=SW.addManualSales(I,c,{source:'SNAPP',from:'۱۴۰۵/۰۷/۰۱',to:'1405/07/07',lines:[{menuItemId:'MENU-101',quantity:'۳'},{menuItemId:'MENU-101',quantity:2},{menuItemId:'MENU-208A',quantity:''}],pricing:pr});
+ ok(rec.salesSource==='SNAPP'&&rec.entryMode==='manual'&&rec.from==='1405/07/01'&&rec.to==='1405/07/07'&&rec.lines.length===1&&rec.lines[0].quantity===5&&rec.lines[0].saleAmountToman===1000000&&/^SNAPP-MAN-/.test(rec.id)&&c.auditExtra.lines===1,'manual: same item added up, empty count dropped, menu price snapshot');
+ throws(()=>SW.addManualSales(I,ctx(),{source:'SNAPP',from:'1405/07/05',to:'1405/07/10',lines:[{menuItemId:'MENU-101',quantity:1}],pricing:pr}),/ابطال/,'manual: overlapping Snapp period refused');
+ ok(SW.addManualSales(I,ctx(),{source:'SEPIDZ',from:'1405/07/05',to:'1405/07/05',lines:[{menuItemId:'MENU-101',quantity:1}],pricing:pr}).date==='1405/07/05','manual: another source in the same days is fine');
+ throws(()=>SW.addManualSales(inv(),ctx(),{from:'1405/07/01',to:'1405/07/02',lines:[{menuItemId:'MENU-101',quantity:-1}],pricing:pr}),/عدد مثبت/,'manual: negative count refused');
+ throws(()=>SW.addManualSales(inv(),ctx(),{from:'1405/07/01',to:'1405/07/02',lines:[{menuItemId:'MENU-101',quantity:0}],pricing:pr}),/دست‌کم یک آیتم/,'manual: no item refused');
+ throws(()=>SW.addManualSales(inv(),ctx(),{from:'1405/07/09',to:'1405/07/02',lines:[{menuItemId:'MENU-101',quantity:1}],pricing:pr}),/نامعتبر/,'manual: from after to refused');
+ throws(()=>SW.addManualSales(inv(),ctx(),{from:'1405/07/01',to:'1405/07/02',lines:[{menuItemId:'NOPE',quantity:1}],pricing:pr}),/پیدا نشد/,'manual: unknown item refused');}
 console.log(`qa_template_sales_write: ${pass} passed, ${fail} failed`);process.exit(fail?1:0);

@@ -154,10 +154,28 @@ function buildReport(doc,input,ctx){
  // a receivable of this report that later reports already received cannot disappear or shrink below what was received
  if(old)for(const f of followups(doc).filter(f=>f.report.id===old.id&&f.paid>0)){const now=rows.find(x=>x.id===f.adj.id);if(!now||!isFollow(now)||now.amount<f.paid-1e-9)throw err(`طلب «${f.adj.customerName||f.adj.title}» در گزارش ${f.links.map(l=>l.date).join('، ')} وصول شده؛ حذف یا کمتر کردن آن مجاز نیست`,3)}
  r.otherTransactions=rows;r.notes=S(input.notes);
+ r.tipSplits=tipSplitRows(input.tipSplits,r,err,ctx);
  const m=calc(r);if(!m.valid)throw err('مبلغ نامعتبر: '+m.errors.map(e=>e.message).join('، '),1);
  const id=old?.id||ctx.recordId||`CASH-${d.replace(/\D/g,'')}-${ctx.reqId||Date.now()}`;
  return old?{...old,...r,...m,id,updatedAt:ctx.at,updatedBy:ctx.actor}:{...r,...m,id,...(ctx.staff?{registeredByType:'staff',registeredByName:ctx.staff.name,registeredByPersonnelId:ctx.staff.personnelId}:{registeredByType:'admin',registeredByName:ctx.actor}),createdAt:ctx.at,updatedAt:ctx.at,managerReview:'بررسی نشده'};
 }
+/* tip split (BL-116, owner decision 2026-12-03 «راه الف»): the cashier divides the tips of the report among the staff in
+   the report itself, so the staff app needs no write access to the personnel module. Rows {id, amount (rial, like the
+   report), participants [{personnelId, name}], note}; every person of a row gets an equal share (payroll rounds the share
+   down to the tip step, like a recorded tip). Together the rows cannot be more than the tips of the report; less is allowed
+   (the rest shows as «کمتر ثبت شده» in payroll's tip check and the manager records it). Payroll reads the rows through
+   PayrollCore.cashTipGroups. */
+const tipTotal=r=>N(r?.tipHall)+N(r?.tipDelivery)+N(r?.tipValet);
+function tipSplitRows(list,r,err,ctx={}){err=err||((m)=>Error(m));const out=[];
+ A(list).forEach((x,i)=>{const p=parse(x?.amount);if(!p.ok||p.value<0)throw err(`تقسیم انعام، ردیف ${i+1}: مبلغ معتبر نیست`,3);const seen=new Set,ps=[];
+  for(const q of A(x?.participants)){const id=S(q?.personnelId);if(!id||seen.has(id))continue;seen.add(id);ps.push({personnelId:id,name:S(q?.name)})}
+  if(!p.value&&!ps.length&&!S(x?.note))return;
+  if(!(p.value>0))throw err(`تقسیم انعام، ردیف ${i+1}: مبلغ را وارد کنید`,3);if(!ps.length)throw err(`تقسیم انعام، ردیف ${i+1}: دست‌کم یک نفر را انتخاب کنید`,3);
+  out.push({id:S(x?.id)||`TS-${ctx.reqId||Date.now().toString(36)}-${out.length+1}`,amount:p.value,participants:ps,note:S(x?.note)})});
+ const sum=out.reduce((a,x)=>a+x.amount,0),tot=tipTotal(r);
+ if(sum>tot+0.5)throw err(`جمع تقسیم انعام (${Math.round(sum/10).toLocaleString('fa-IR')} تومان) از انعام همین گزارش (${Math.round(tot/10).toLocaleString('fa-IR')} تومان) بیشتر است`,3);
+ return out}
+const tipSplitsOf=r=>A(r?.tipSplits).filter(x=>N(x?.amount)>0&&A(x?.participants).length);
 // doc with one report replaced (or archived when rec is null) — to work out receivable patches before saving
 function withReport(doc,id,rec){const d={...doc,reports:A(doc?.reports).filter(r=>r.id!==id)};if(rec)d.reports.push(rec);return d}
 function archiveCheck(doc,id){const f=followups(doc).find(f=>f.report.id===id&&f.paid>0);if(f)throw Error(`طلب «${f.adj.customerName||f.adj.title}» این گزارش در گزارش ${f.links.map(l=>l.date).join('، ')} وصول شده؛ اول آن ردیف‌ها را اصلاح کنید`)}
@@ -244,6 +262,6 @@ async function mutate({module,collection,operation,recordId,data,expectedVersion
  const j=await post('Mutate',{module,collection,operation,recordId:String(recordId||''),idField:'id',expectedVersion:v,requestId:requestId||rid(),data:data||{}});const n=verOf(find(j,'version'))??verOf(j);return{version:n}}
 window.CashApi={load,version,mutate,requestId:rid};
 
-window.CashWrite={TYPES,SETTLE_TYPE,types,parse,N,date,active,calc,variance,sales,itemsOf,applyItems,reports,followups,followupPatches,buildReport,withReport,archiveCheck,settle,REVIEW,reviewStatus,review,
+window.CashWrite={TYPES,SETTLE_TYPE,tipTotal,tipSplitsOf,tipSplitRows,types,parse,N,date,active,calc,variance,sales,itemsOf,applyItems,reports,followups,followupPatches,buildReport,withReport,archiveCheck,settle,REVIEW,reviewStatus,review,
  saveCashier,saveRecipient,saveAccount,saveType,saveLimit,saveDisplay,UNITS,CUSTODY_KINDS,ledger,custodyEntry,voidEntry,AMOUNT_FIELDS,LABEL};
 })();

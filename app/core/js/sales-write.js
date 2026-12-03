@@ -80,7 +80,20 @@ function addSales(inv,ctx,{p,pricing}){const CAL=window.InvEngine.CAL;if(CAL.i(p
  if(q.periods.some(x=>x.conflicts.length))throw Error('برای این بازه فروش همین منبع ثبت شده است؛ ابتدا سند قبلی را ابطال کنید');if(!q.periods.length)throw Error('ردیف قابل ثبتی نماند');
  inv.salesPeriods=A(inv.salesPeriods);const pre=p.source==='SNAPP'?'SNAPP-XLS':'SALE-XLS',added=q.periods.map((x,k)=>({id:`${pre}-${ctx.reqId}-${k+1}`,from:x.from,to:x.to,date:x.from===x.to?x.from:'',reference:S(p.reference)||`Excel ${sourceLabel(p.source)}: ${p.fileName}`,salesSource:p.source,source:p.source,sourceFile:p.fileName,importSummary:{rows:q.rows,unmatched:q.unmatched.length+q.newItems.length,zero:q.zero,createdMenuItems:A(p.createdIds)},lines:x.lines,status:'posted',createdAt:ctx.at,createdBy:ctx.actor}));
  inv.salesPeriods.push(...added);ctx.auditExtra={periods:added.map(x=>x.id),lines:added.reduce((a,x)=>a+x.lines.length,0),source:p.source,from:p.from,to:p.to};return{added,unmatched:q.unmatched.length,newLeft:q.newItems.length}}
+/* manual item sales for a date range (owner request 1405/09/11): Snapp's export has the order totals but not the items, so
+   the items and their counts are typed in. lines [{menuItemId,quantity}]: the same item twice is added up, zero / empty
+   lines are dropped, a negative or non-numeric count is refused. The sale price is the menu item's current price (snapshot).
+   The same overlap rule as the Excel import: a non-void sales period of the same source in the range is refused. */
+function addManualSales(inv,ctx,{source='SNAPP',from,to,reference='',lines,pricing}){const CAL=window.InvEngine.CAL;from=D(from);to=D(to)||from;
+ if(!from||CAL.i(from)===null||CAL.i(to)===null||from>to)throw Error('بازهٔ تاریخ نامعتبر است (مثلاً مهر ۳۰ روز دارد)');source=sourceOf({source});
+ if(conflicts(inv,source,from,to).length)throw Error(`برای این بازه فروش ${sourceLabel(source)} ثبت شده است؛ ابتدا سند قبلی را ابطال کنید`);
+ const menu=new Map(A(pricing?.menuItems).map(m=>[m.id,m])),by=new Map;
+ for(const l of A(lines)){const m=menu.get(l?.menuItemId);if(!m)throw Error('آیتم منو پیدا نشد: '+S(l?.menuItemId));const raw=S(l.quantity),q=NUM(raw);if(raw===''||q===0)continue;if(!(q>0)||!/\d/.test(en(raw)))throw Error(`تعداد «${m.name}» باید عدد مثبت باشد`);by.set(m.id,(by.get(m.id)||0)+q)}
+ if(!by.size)throw Error('دست‌کم یک آیتم با تعداد بیشتر از صفر وارد کنید');
+ const out=[...by].map(([id,q])=>{const m=menu.get(id),price=salePrice(m);return{menuItemId:id,quantity:Math.round(q*1000)/1000,salePriceToman:price,saleAmountToman:Math.round(q*price),sourceCode:S(m.code),sourceName:S(m.name),enteredBy:'manual'}});
+ inv.salesPeriods=A(inv.salesPeriods);const rec={id:`${source==='SNAPP'?'SNAPP-MAN':'SALE-MAN'}-${ctx.reqId}`,from,to,date:from===to?from:'',reference:S(reference)||`ثبت دستی ${sourceLabel(source)}`,salesSource:source,source,entryMode:'manual',lines:out,status:'posted',createdAt:ctx.at,createdBy:ctx.actor};
+ inv.salesPeriods.push(rec);ctx.auditExtra={entityId:rec.id,lines:out.length,quantity:out.reduce((a,l)=>a+l.quantity,0),source,from,to};return rec}
 function voidSales(inv,ctx,{id,reason}){const x=A(inv.salesPeriods).find(r=>r.id===id);if(!x)throw Error('سند فروش پیدا نشد');if(x.status==='void')throw Error('این سند قبلاً ابطال شده است');ctx.auditExtra={entityId:id,before:{status:x.status},reason:S(reason)};Object.assign(x,{status:'void',voidedAt:ctx.at,voidedBy:ctx.actor,...(S(reason)?{voidReason:S(reason)}:{})});return x}
 
-window.SalesWrite={SOURCES,sourceOf,sourceLabel,readFile,tableFrom,build,conflicts,onlineMenu,onlineMatch,suggest,categories,newMenuId,addMenuItems,addSales,voidSales,NUM};
+window.SalesWrite={SOURCES,sourceOf,sourceLabel,readFile,tableFrom,build,conflicts,onlineMenu,onlineMatch,suggest,categories,newMenuId,addMenuItems,addSales,addManualSales,voidSales,NUM};
 })();

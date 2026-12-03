@@ -8,7 +8,7 @@ const fs=require('fs'),path=require('path');
 let pass=0,fail=0;const ok=(c,m)=>{if(c)pass++;else{fail++;console.log('FAIL:',m)}};
 const throws=(f,re,m)=>{try{f();ok(false,m+' (no error)')}catch(e){ok(re.test(e.message),m+' → '+e.message)}};
 global.window={};for(const f of ['core/js/inventory-engine.js','core/js/inventory-write.js','core/js/attendance-core.js','core/js/payroll-core.js','core/js/people-write.js'])eval(fs.readFileSync(path.join(__dirname,'../app',f),'utf8'));
-const PC=window.PayrollCore,PW=window.PeopleWrite,clone=x=>JSON.parse(JSON.stringify(x)),ctx=()=>({actor:'qa',at:'2026-11-09T10:00:00.000Z'});
+const A0=x=>Array.isArray(x)?x:[];const PC=window.PayrollCore,PW=window.PeopleWrite,clone=x=>JSON.parse(JSON.stringify(x)),ctx=()=>({actor:'qa',at:'2026-11-09T10:00:00.000Z'});
 const fixed={type:'fixedMonthly',monthlySalary:30000000,monthlyShifts:30,hoursPerShift:8,approximateHourly:125000};
 const hr0={settings:{payrollStartYear:1405,payrollStartMonth:7,overtimeFactor:1.4,menuCreditDiscountPercent:30,menuDiscountPercentManagers:50},lists:{paymentMethods:['نقدی','کارت به کارت'],paymentTypes:['مساعده','تسویه حقوق','پرداخت انعام'],penaltyRewardTypes:['جریمه','تشویقی']},
  personnel:[{id:'F',name:'ثابت',status:'فعال',section:'سالن',startDate:'1405/01/01',salaryContract:fixed},
@@ -175,4 +175,21 @@ ok(/id:'work'/.test(pr)&&/id:'payset'/.test(pr),'tabs «کارکرد ماه» an
  ok(PC.weeklyShifts(f,1405,7)===0&&PC.shiftEstimate(f,1405,7)===0,'weekly shifts set from a month do not touch the months before');
  f.employmentEndDate='1405/09/14';ok(PC.shiftEstimate(f,1405,9)===12&&PC.shiftEstimate(f,1405,10)===0,'estimate follows the days employed');
  throws(()=>PW.saveSalaryTerms(h,ctx(),{id:'F',type:'fixedMonthly',monthlySalary:36000000,weeklyShifts:30,effective:'1405/08'}),/شیفت در هفته/,'weekly shifts range')}
+// BL-116: tips divided in the cash report are tip groups of payroll (read only, rounded to the step)
+{const h=clone(hr0);const cr={reports:[{id:'CASH-1',date:'1405/08/05',tipHall:310000,tipSplits:[{id:'TS-1',amount:310000,participants:[{personnelId:'F',name:'ثابت'},{personnelId:'N',name:'تازه'}]}],registeredByName:'صندوقدار'},
+  {id:'CASH-2',date:'1405/08/06',isArchived:true,tipHall:100000,tipSplits:[{amount:100000,participants:[{personnelId:'F'}]}]},{id:'CASH-3',date:'1405/08/07',status:'void',tipSplits:[{amount:100000,participants:[{personnelId:'F'}]}]}]};
+ PC.useCashReports(()=>cr);const g=PC.cashTipGroups(cr);ok(g.length===1&&g[0].totalAmount===31000&&g[0].readOnly&&g[0].receiveDate==='1405/08/05'&&g[0].type===PC.CASH_TIP_TYPE,'one group per split row of a live report; rial → toman');
+ const sh=PC.tipShares(g[0],h);ok(sh.every(x=>x.amount===15000),'shares rounded down to the tip step');
+ const l=PC.tipLedger(h,'F');ok(l.byMonth['1405/08']>=15000&&PC.allTipGroups(h).length===A0(h.tipGroups).length+1,'ledger and all groups include the cash split');
+ const chk=PC.checkPayment(h,{personnelId:'N',reason:'پرداخت انعام',date:'1405/08/20',amount:15000,method:'نقدی'},'1405/08/25');ok(!chk.errors.length&&!chk.warnings.some(w=>/ماندهٔ انعام/.test(w)),'tip payment checked against the cash split share');
+ PC.useCashReports(()=>null);ok(PC.allTipGroups(h).length===A0(h.tipGroups).length,'no cash source → recorded groups only')}
+// BL-117: general heads with a free title
+{const h=clone(hr0),cfg=PC.config(h);ok(cfg.reasons.some(r=>r.title===PC.OTHER_REASON.title&&r.kind==='other'&&r.active&&r.builtin)&&cfg.items.some(i=>i.title===PC.OTHER_ITEM.title&&i.kind==='addition'&&i.active),'built-in «سایر» heads offered');
+ const ps=PC.addPayments(h,ctx(),[{personnelId:'F',reason:PC.OTHER_REASON.title,date:'1405/08/20',amount:200000,method:'نقدی',notes:'رساندن سفارش بیرون‌بر',title:'رساندن سفارش بیرون‌بر'},{personnelId:'N',reason:PC.OTHER_REASON.title,date:'1405/08/20',amount:150000,method:'نقدی',notes:'خرید فوری',title:'خرید فوری'}],'1405/08/25');
+ ok(ps.length===2&&ps[0].reasonKind==='other'&&ps[0].title==='رساندن سفارش بیرون‌بر'&&ps[1].title==='خرید فوری','several titled payments outside payroll');
+ const before=PC.calc(h,h.personnel[0],1405,8).net;const it=PW.addPenalty(h,ctx(),{date:'1405/08/21',personnelId:'F',type:PC.OTHER_ITEM.title,amount:300000,status:'تاییدشده',reason:'رساندن سفارش بیرون‌بر'});
+ const c=PC.calc(h,h.personnel[0],1405,8);ok(it.type===PC.OTHER_ITEM.title&&Math.round(c.net-before)===300000&&c.lines.some(x=>x.l===PC.OTHER_ITEM.title&&x.sub==='رساندن سفارش بیرون‌بر'),'titled addition paid with the salary of the month');
+ const s=clone(hr0),x={startYear:1405,startMonth:7,overtimeFactor:1.4,menuStaff:30,menuManagers:50,tipStep:5000,advanceWarnPercent:50,reasons:PC.config(s).reasons,items:PC.config(s).items,methods:['نقدی']};x.reasons.push({title:'وام',kind:'other',active:true});
+ PC.saveSettings(s,ctx(),x);ok(!s.settings.paymentReasons.some(r=>r.title===PC.OTHER_REASON.title)&&!s.settings.payrollItemTypes.some(r=>r.title===PC.OTHER_ITEM.title),'active built-in heads are not stored');
+ const y=clone(x);y.items=PC.config(s).items.map(i=>i.title===PC.OTHER_ITEM.title?{...i,active:false}:i);y.methods=['نقدی','کارت به کارت'];PC.saveSettings(s,ctx(),y);ok(PC.config(s).items.find(i=>i.title===PC.OTHER_ITEM.title).active===false,'a deactivated built-in head stays off')}
 console.log(`qa_template_payroll: ${pass} passed, ${fail} failed`);process.exit(fail?1:0);

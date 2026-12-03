@@ -6,7 +6,7 @@
      recipe   → pricing.recipes lines (js/08 pcSaveRecipeLine) + a dated version in pricing.recipeVersions when the
                 lines changed (js/32 snapshotRecipe; an item's first version applies from the start, '0000/00/00')
      price    → pricing.priceHistory row + menuItems[].currentPriceToman (js/08 pcConfirmAppliedPrice)
-     settings → settings.categoryTargets / priceIncrementToman (js/45 savePricingSettings)
+     settings → settings.categoryTargets / priceIncrementToman (js/45 savePricingSettings) / labelPriceCategories
    Saving goes through InvWrite.edit (fresh Load → change a copy → audit row → Save → reload and compare) with
    module 'pricing'. Nothing else is written; inventory is never touched here.
    ========================================================= */
@@ -42,8 +42,14 @@ function metrics(doc,m,ingMap){const ing=ingMap||new Map(A(doc.ingredients).map(
  const rows=lines.map(l=>{if(l.preparedItemId)return prepRow(doc,ing,l);const i=ing.get(l.ingredientId),u=unitCost(i,doc),qty=Z(l.quantity),ok=Number.isFinite(u.v)&&u.v>0&&qty>0;return{l,i,qty,unit:u.v,cost:ok?u.v*qty:null,why:ok?'':qty<=0?'مقدار صفر یا خالی':u.why}});
  let cost=rows.reduce((a,r)=>a+(r.cost||0),0),manual=false;const missing=rows.filter(r=>r.cost===null).length;
  if(!lines.length&&m.manualCostEnabled!==false&&Z(m.manualCostToman)>0){cost=Z(m.manualCostToman);manual=true}
- const s=doc.settings||{},price=Z(m.currentPriceToman),target=Z(m.customTargetCostPercent)||Z(s.categoryTargets?.[m.category])||35,complete=cost>0&&missing===0,step=priceStep(doc);
- return{rows,cost,manual,missing,complete,price,target,step,ratio:price>0&&cost>0?cost/price*100:null,margin:complete&&price>0?price-cost:null,suggested:complete&&target>0?Math.ceil(cost/(target/100)/step)*step:0,state:!lines.length?(manual?'manual':'none'):missing?'incomplete':'complete'}}
+ const s=doc.settings||{},price=Z(m.currentPriceToman),target=Z(m.customTargetCostPercent)||Z(s.categoryTargets?.[m.category])||35,complete=cost>0&&missing===0,step=priceStep(doc),fixedBy=labelPriced(doc,m),fixed=!!fixedBy,ratio=price>0&&cost>0?cost/price*100:null;
+ return{rows,cost,manual,missing,complete,price,target,step,ratio,fixed,fixedBy,over:!fixed&&complete&&ratio!==null&&ratio>target,margin:complete&&price>0?price-cost:null,suggested:!fixed&&complete&&target>0?Math.ceil(cost/(target/100)/step)*step:0,state:!lines.length?(manual?'manual':'none'):missing?'incomplete':'complete'}}
+/* label-priced (corporate) items are sold only at the price printed on the product (DECISIONS 2026-10-18), so the
+   cost-percent target and the price suggestion never apply: the item flag, a category marked in the pricing settings
+   (settings.labelPriceCategories), or — only for an item that never had the flag saved — the known corporate drink names */
+const LABEL_NAMES=new Set(['کوکا','کوکاکولا','کوکا کولا','کوکا زیرو','کوکاکولا زیرو','فانتا','اسپرایت','آب معدنی']);
+const labelCats=doc=>A(doc?.settings?.labelPriceCategories).map(S).filter(Boolean);
+function labelPriced(doc,m){if(!m)return '';if(m.labelPriceOnly===true)return 'item';if(labelCats(doc).includes(S(m.category)))return 'category';if(m.labelPriceOnly===undefined&&LABEL_NAMES.has(S(m.name).replace(/[يى]/g,'ی').replace(/ك/g,'ک').replace(/\s+/g,' ')))return 'name';return ''}
 const priceStep=doc=>Math.max(1000,Z(doc.settings?.priceIncrementToman)||10000);
 const recipeCapable=i=>!!i&&['MENU_INGREDIENT','MENU_CONSUMABLE'].includes(i.itemType||'MENU_INGREDIENT');
 function versionsOf(doc,menuId){return A(doc.recipeVersions).filter(v=>v.menuItemId===menuId).sort((a,b)=>S(b.effectiveFrom).localeCompare(S(a.effectiveFrom))||S(b.createdAt).localeCompare(S(a.createdAt)))}
@@ -121,10 +127,11 @@ function applyOnlinePrices(doc,ctx,{picks}){const out=[],same=[];const seen=new 
  ctx.auditExtra={source:'online-menu',changed:out.length,unchanged:same.length,items:out.map(r=>({menuId:r.menuItemId,from:r.oldPriceToman,to:r.newPriceToman}))};return{changed:out,same}}
 
 /* ---------- pricing settings ---------- */
-function saveSettings(doc,ctx,{targets,step}){doc.settings=doc.settings&&typeof doc.settings==='object'?doc.settings:{};const before={categoryTargets:clone(doc.settings.categoryTargets||{}),priceIncrementToman:doc.settings.priceIncrementToman};const cats=new Set([...A(doc.lists?.menuCategories),...A(doc.menuItems).map(m=>m.category),...Object.keys(doc.settings.categoryTargets||{})].filter(Boolean));
+function saveSettings(doc,ctx,{targets,step,labelCategories}){doc.settings=doc.settings&&typeof doc.settings==='object'?doc.settings:{};const snap=()=>({categoryTargets:clone(doc.settings.categoryTargets||{}),priceIncrementToman:doc.settings.priceIncrementToman,labelPriceCategories:labelCats(doc)}),before=snap();const cats=new Set([...A(doc.lists?.menuCategories),...A(doc.menuItems).map(m=>m.category),...Object.keys(doc.settings.categoryTargets||{})].filter(Boolean));
  doc.settings.categoryTargets=doc.settings.categoryTargets||{};for(const [c,v] of Object.entries(targets||{})){if(!cats.has(c))throw Error(`دستهٔ «${c}» در منو نیست`);const n=N(v);if(!(n>=1&&n<=100))throw Error(`هدف «${c}» باید بین ۱ و ۱۰۰ درصد باشد`);doc.settings.categoryTargets[c]=Math.round(n*10)/10}
  if(step!==undefined&&S(step)!==''){const s=N(step);if(!(s>=1000))throw Error(`گام قیمت دست‌کم ${AMT(1000)} است`);doc.settings.priceIncrementToman=Math.ceil(s/1000)*1000}
- if(JSON.stringify(before)===JSON.stringify({categoryTargets:doc.settings.categoryTargets,priceIncrementToman:doc.settings.priceIncrementToman}))throw Error('تغییری داده نشده است');ctx.auditExtra={before};return doc.settings}
+ if(Array.isArray(labelCategories)){const l=[...new Set(labelCategories.map(S).filter(Boolean))];for(const c of l)if(!cats.has(c))throw Error(`دستهٔ «${c}» در منو نیست`);doc.settings.labelPriceCategories=l.sort((a,b)=>a.localeCompare(b,'fa'))}
+ if(JSON.stringify(before)===JSON.stringify(snap()))throw Error('تغییری داده نشده است');ctx.auditExtra={before};return doc.settings}
 
 const validPricing=doc=>!!doc&&typeof doc==='object'&&Array.isArray(doc.menuItems)&&Array.isArray(doc.ingredients)&&Array.isArray(doc.recipes);
 
@@ -210,6 +217,15 @@ function cleanupIngredients(doc,ctx,{ids,inv,onHand,allowOpening=false}){const l
   if(p.action==='archive'){Object.assign(i,{status:'غیرفعال',isArchived:true,archivedAt:ctx.at,archivedBy:ctx.actor,archiveReason:'پاک‌سازی کاتالوگ: فقط در آیتم غیرفعال یا دارای سابقه'});out.archived.push(i.code);continue}
   doc.ingredients=A(doc.ingredients).filter(x=>x.id!==id);doc.recipes=A(doc.recipes).filter(r=>r.ingredientId!==id);doc.settings.retiredIngredientCodes=[...new Set([...A(doc.settings.retiredIngredientCodes),S(i.code)])].filter(Boolean);out.deleted.push(JSON.parse(JSON.stringify(i)))}
  ctx.auditExtra={deleted:out.deleted,archivedCodes:out.archived,keptCodes:out.kept};return out}
+/* restore an archived catalog item (owner request 1405/09/11): back to active and in the lists, code and history as they were.
+   A merged item (mergedInto) is refused: its stock, recipes and prepared items now live in the kept item. A name taken by
+   another active item is refused too. The archive stamp moves into archiveHistory so the record shows both steps. */
+function restoreIngredient(doc,ctx,{id}){const i=A(doc.ingredients).find(x=>x.id===id);if(!i)throw Error('قلم پیدا نشد');if(!i.isArchived)throw Error(`«${i.name}» آرشیو نیست`);
+ if(i.mergedInto){const t=A(doc.ingredients).find(x=>x.id===i.mergedInto);throw Error(`«${i.name}» در «${t?.name||i.mergedInto}» ادغام شده؛ موجودی و رسپی‌هایش آنجاست و برنمی‌گردد`)}
+ const dup=A(doc.ingredients).find(x=>x.id!==id&&!x.isArchived&&NORM(x.name)===NORM(i.name));if(dup)throw Error(`نام «${i.name}» برای قلم فعال دیگری (${dup.code||dup.id}) ثبت است`);
+ const before=clone(i);i.archiveHistory=[...A(i.archiveHistory),{archivedAt:i.archivedAt||'',archivedBy:i.archivedBy||'',reason:i.archiveReason||'',restoredAt:ctx.at,restoredBy:ctx.actor}];
+ for(const k of ['isArchived','archivedAt','archivedBy','archiveReason'])delete i[k];Object.assign(i,{status:'فعال',updatedAt:ctx.at,updatedBy:ctx.actor});
+ ctx.auditExtra={entityId:id,before};return{id,code:i.code,name:i.name}}
 /* ---------- item merge («ادغام اقلام», decided 1405/08/27) ----------
    Two catalog items that are the same material (two brands, a typo, two pack sizes) become one: the kept item keeps its
    id and code (and may get a general name); each merged item's current recipe lines and prepared-item components point
@@ -602,5 +618,5 @@ function setApproxCost(doc,ctx,{menuId,cost,note}){const m=A(doc.menuItems).find
  if(v>0&&Z(m.currentPriceToman)>0&&v>Z(m.currentPriceToman)*1.5)throw Error('بهای تقریبی بیش از ۱٫۵ برابر قیمت فروش است؛ عدد را بررسی کنید');
  const before={manualCostToman:Z(m.manualCostToman),manualCostEnabled:m.manualCostEnabled===true};if(before.manualCostToman===v&&before.manualCostEnabled===(v>0))throw Error('تغییری داده نشده است');
  Object.assign(m,{manualCostToman:v,manualCostEnabled:v>0});ctx.auditExtra={entityId:menuId,before,after:{manualCostToman:v},...(S(note)?{note:S(note)}:{})};return{menuId,cost:v,hasRecipe:recipeLines(doc,menuId).length>0}}
-window.MenuWrite={mergeSuggestions,mergeScore,placeholderCode,recordPrepVersion,prepVersions,mergedTarget,mergePrice,DENSITY_STD,densityList,densityFor,saveDensityList,mergeFactor,mergePlan,mergeIngredients,preparedDeletePlan,deletePreparedItem,similarItems,copyLines,directCandidates,setApproxCost,nameWords,unitUsage,unitList,saveUnitList,renameTargets,renameBaseUnitPlan,renameBaseUnit,baseChangeTargets,changeBaseUnitPlan,changeBaseUnit,onlinePricePlan,applyOnlinePrices,bulkIngredients,TYPE_STD,typeLabels,groupType,CATALOG_STD,classifyItem,catalogPlan,applyCatalogStructure,saveTypeSettings,saveIngredientGroups,groupCounts,ingredientRefs,cleanupPlan,cleanupIngredients,prepCost:(doc,p)=>prepUnitCost(doc,new Map(A(doc.ingredients).map(i=>[i.id,i])),p),oilShare,setOilInRecipes,PREP_UNITS,preparedItemConversion,savePreparedItem,setLatestPrices,parsePriceSheets,NORM,ITEM_TYPES,DRIVERS,UNITS_DEFAULT,duplicateNames,nextIngredientCode,ingredientUsage,saveIngredient,requireSalesCode,setRequireSalesCode,menuNameDuplicate,saveMenuItem,removeMenuItem,unitCost,metrics,recipeLines,versionsOf,versionDrift,sameRecipe,snapshotLines,recipeCapable,priceStep,saveRecipe,changePrice,saveSettings,validPricing};
+window.MenuWrite={labelPriced,restoreIngredient,mergeSuggestions,mergeScore,placeholderCode,recordPrepVersion,prepVersions,mergedTarget,mergePrice,DENSITY_STD,densityList,densityFor,saveDensityList,mergeFactor,mergePlan,mergeIngredients,preparedDeletePlan,deletePreparedItem,similarItems,copyLines,directCandidates,setApproxCost,nameWords,unitUsage,unitList,saveUnitList,renameTargets,renameBaseUnitPlan,renameBaseUnit,baseChangeTargets,changeBaseUnitPlan,changeBaseUnit,onlinePricePlan,applyOnlinePrices,bulkIngredients,TYPE_STD,typeLabels,groupType,CATALOG_STD,classifyItem,catalogPlan,applyCatalogStructure,saveTypeSettings,saveIngredientGroups,groupCounts,ingredientRefs,cleanupPlan,cleanupIngredients,prepCost:(doc,p)=>prepUnitCost(doc,new Map(A(doc.ingredients).map(i=>[i.id,i])),p),oilShare,setOilInRecipes,PREP_UNITS,preparedItemConversion,savePreparedItem,setLatestPrices,parsePriceSheets,NORM,ITEM_TYPES,DRIVERS,UNITS_DEFAULT,duplicateNames,nextIngredientCode,ingredientUsage,saveIngredient,requireSalesCode,setRequireSalesCode,menuNameDuplicate,saveMenuItem,removeMenuItem,unitCost,metrics,recipeLines,versionsOf,versionDrift,sameRecipe,snapshotLines,recipeCapable,priceStep,saveRecipe,changePrice,saveSettings,validPricing};
 })();

@@ -51,6 +51,26 @@ function adjRow(a={},reportId=''){const T0=typeList(a.type),t=T0.find(x=>x.value
    <div class="field"><label>&nbsp;</label><label class="row" style="gap:6px"><input type="checkbox" name="af" ${follow?'checked':''}> نیاز به پیگیری (طلب از مشتری)</label></div>
    <div class="cr-follow form-grid full">${P.field('نام مشتری','<input class="input" name="ac" value="'+esc(a.customerName||'')+'">')}${P.field('تلفن','<input class="input num" name="ap" dir="ltr" value="'+esc(a.phone||'')+'">')}${P.field('موعد پیگیری','<input class="input num" name="au" placeholder="۱۴۰۵/۰۸/۲۰" value="'+esc(fa(a.dueDate||''))+'">')}</div>
    <div class="field full"><label>توضیح</label><input class="input" name="an" value="${esc(a.notes||'')}"></div></div></div>`}
+/* tip split (BL-116): rows of amount + people; the people are the active staff of the personnel module (names only), the
+   ones on the published shift plan of the day first. Rows of an earlier save keep their people even before the list loads. */
+const HRD=()=>window.PeopleReal?.doc?.()||null;
+function shiftIds(date){const SW=window.ShiftWrite,ids=new Set;if(!SW)return ids;for(const plan of A(HRD()?.monthlyPlans)){if(SW.isDraft?.(plan))continue;for(const [k,v] of Object.entries(plan.cells||{})){const x=SW.parseKey(k);if(x&&x.date===date)A(v).forEach(i=>ids.add(i))}}return ids}
+function tipPeople(date,keep=[]){const on=shiftIds(date),seen=new Set,out=[];
+ for(const p of A(HRD()?.personnel))if(p&&p.status!=='اتمام همکاری'&&p.status!=='غیرفعال'&&p.isActive!==false){seen.add(p.id);out.push({id:p.id,name:S(p.name),on:on.has(p.id)})}
+ for(const q of keep)if(q&&!seen.has(q.personnelId)){seen.add(q.personnelId);out.push({id:q.personnelId,name:S(q.name)||q.personnelId,on:on.has(q.personnelId)})}
+ return out.sort((a,b)=>(b.on-a.on)||a.name.localeCompare(b.name,'fa'))}
+const tipChips=(people,checked)=>people.length?people.map(p=>`<label class="check" style="white-space:nowrap"><input type="checkbox" data-tp="${esc(p.id)}" data-nm="${esc(p.name)}" ${checked.has(p.id)?'checked':''}> ${esc(p.name)}${p.on?' <small class="muted">(شیفت)</small>':''}</label>`).join(''):`<span class="muted" style="font-size:12px">${HRD()?'پرسنل فعالی پیدا نشد':'در حال خواندن فهرست پرسنل…'}</span>`;
+function tipRow(x={},people,{pre}={}){const checked=new Set(A(x.participants).map(q=>q.personnelId));if(pre)for(const p of people)if(p.on)checked.add(p.id);
+ return`<div class="cr-tip card" data-id="${esc(x.id||'')}" data-orig="${N(x.amount)}"><div class="cr-adj-top">${P.money('ta',tIn(x.amount))}<input class="input" name="tn" placeholder="شرح (اختیاری، مثلاً انعام سالن)" value="${esc(x.note||'')}"><button type="button" class="btn btn-ghost btn-sm btn-icon" data-del title="حذف ردیف">${P.ic('x')}</button></div>
+  <div class="row cr-tip-people" style="flex-wrap:wrap;gap:4px 14px;margin-top:6px">${tipChips(people,checked)}</div><small class="muted" data-tsh></small></div>`}
+/* people chips after the personnel list has loaded (the checked people are kept) */
+function tipRefill(m,date){for(const t of m.querySelectorAll('.cr-tip')){const keep=[...t.querySelectorAll('[data-tp]:checked')].map(c=>({personnelId:c.dataset.tp,name:c.dataset.nm}));P.$('.cr-tip-people',t).innerHTML=tipChips(tipPeople(date,keep),new Set(keep.map(q=>q.personnelId)))}}
+function tipLive(m,x){const tt=CW.tipTotal(x),rows=[...m.querySelectorAll('.cr-tip')],ts=x.tipSplits.reduce((a,t)=>a+N(t.amount),0),box=P.$('#crTipBox',m);if(!box)return;
+ box.hidden=!tt&&!rows.length;
+ rows.forEach((t,i)=>{const s=x.tipSplits[i],n=s?s.participants.length:0;P.$('[data-tsh]',t).innerHTML=n&&N(s.amount)?`${fa(n)} نفر · سهم هر نفر حدود ${TU(N(s.amount)/n)}`:n?`${fa(n)} نفر`:'کسانی را که در این انعام شریک‌اند تیک بزنید'});
+ P.$('#crTipSum',m).innerHTML=tt?`انعام این گزارش: <b>${TU(tt)}</b> · تقسیم‌شده: <b>${TU(ts)}</b> · ${ts>tt+0.5?`<span class="neg">بیشتر از انعام: ${TU(ts-tt)}</span>`:tt-ts>0.5?`تقسیم‌نشده: <b>${TU(tt-ts)}</b>`:'همه تقسیم شد ✓'}`:'';
+ const g=A(HRD()?.tipGroups).filter(q=>!['ابطال‌شده','void','لغوشده'].includes(S(q.status))&&E.D(q.receiveDate)===x.date),gs=g.reduce((a,q)=>a+N(q.totalAmount),0);
+ P.$('#crTipOld',m).innerHTML=g.length?P.note(`برای این روز ${P.mT(gs)} انعام جدا در «ثبت انعام» ثبت شده است؛ همان انعام را اینجا دوباره تقسیم نکنید تا دوبار حساب نشود.`,'alert-triangle'):''}
 function adjView(row){const sel=P.$('[name=at]',row),o=sel.selectedOptions[0],sign=+o.dataset.sign,settle=sel.value===CW.SETTLE_TYPE;
  P.$('.cr-eff',row).innerHTML=P.b(sign<0?'کاهندهٔ مغایرت':'افزایندهٔ مغایرت',sign<0?'info':'warning',1);
  P.$('.cr-settle',row).style.display=settle?'':'none';P.$('.cr-follow',row).style.display=P.$('[name=af]',row).checked?'':'none'}
@@ -62,6 +82,7 @@ function readForm(m,old){const f=P.$('#crForm',m),get=n=>f.querySelector(`[name=
  r.card=[];r.cash=[];for(const l of f.querySelectorAll('.cr-line')){r[l.dataset.kind].push({id:l.dataset.id,amount:toRial(P.$('[name=la]',l).value,+l.dataset.orig||null),destId:P.$('[name=ld]',l).value})}
  r.adjustments=[...f.querySelectorAll('.cr-adj')].map(a=>{const s=P.$('[name=as]',a).value,isS=P.$('[name=at]',a).value===CW.SETTLE_TYPE,[sr,sa]=isS&&s?s.split('|'):['',''];
   return{id:a.dataset.id,type:P.$('[name=at]',a).value,amount:toRial(P.$('[name=aa]',a).value,+a.dataset.orig||null),title:P.$('[name=ad]',a).value,followUpRequired:P.$('[name=af]',a).checked,customerName:P.$('[name=ac]',a).value,phone:P.en(P.$('[name=ap]',a).value),dueDate:E.D(P.$('[name=au]',a).value),notes:P.$('[name=an]',a).value,settlesReportId:sr,settlesAdjustmentId:sa}}).filter(x=>x.amount||S(x.title)||S(x.customerName));
+ r.tipSplits=[...f.querySelectorAll('.cr-tip')].map(t=>({id:t.dataset.id,amount:toRial(P.$('[name=ta]',t).value,+t.dataset.orig||null),note:P.$('[name=tn]',t).value,participants:[...t.querySelectorAll('[data-tp]:checked')].map(c=>({personnelId:c.dataset.tp,name:c.dataset.nm}))}));
  return r}
 const S=x=>String(x??'').trim();
 // live balance without validation (the sign follows the type)
@@ -73,6 +94,7 @@ function summary(r,m){if(!m.valid)return P.note('مبلغ نامعتبر','alert
  if(Math.abs(m.finalVariance)>lim)warn.push(`مغایرت نهایی بیش از حد مجاز (${TU(lim)}) است؛ گزارش «نیازمند بررسی» می‌شود.`);
  if(r.card.some(x=>x.amount>0&&!x.destId)||r.cash.some(x=>x.amount>0&&!x.destId))warn.push('مقصد بعضی ردیف‌های کارت به کارت یا نقد انتخاب نشده است.');
  if(!N(r.netReceivable))warn.push('خالص دریافتی وارد نشده است.');
+ {const tt=CW.tipTotal(r),ts=A(r.tipSplits).reduce((a,t)=>a+N(t.amount),0);if(tt>0&&tt-ts>0.5)warn.push(`${TU(tt-ts)} از انعام بین نفرات تقسیم نشده است (مرحلهٔ ۳)؛ اگر نمی‌دانید، مدیر بعداً در «حقوق ← انعام» ثبت می‌کند.`)}
  const row=(l,v,b)=>[b?`<b>${l}</b>`:l,b?`<b>${v}</b>`:v];
  return P.table(['',{t:P.unitName(),n:1}],[row('فروش بدون ارزش افزوده',T(m.salesNet)),row('ارزش افزوده (مالیات سپیدز)',T(m.taxAmount)),row('اسنپ',T(r.snappAmount)),row('کل فروش',T(m.totalSales),1),
   row('جمع کارتخوان‌ها',T(m.posTotal)),row('کارت به کارت',T(m.cardToCard)),row('نقد تحویلی',T(m.cash)),row('جمع وصول',T(m.actualReceived),1),
@@ -105,6 +127,8 @@ function reportForm(id='',presetDate=''){if(!canW())return P.toast(why(),'lock')
   <section data-pane="2" class="stack" style="gap:var(--s4)" hidden>
    <div class="form-grid">${P.field('انعام پیک',money('tipDelivery',r.tipDelivery))}${P.field('انعام پارکبان',money('tipValet',r.tipValet))}${P.field('انعام سالن',money('tipHall',r.tipHall))}</div>
    ${P.note('انعام را فقط وقتی وارد کنید که داخل کارتخوان، کارت به کارت یا نقد همین صندوق آمده باشد؛ انعامی که مستقیم به پرسنل داده شده وارد نشود.','info')}
+   <div id="crTipBox" class="stack" style="gap:8px"><div class="between"><div><b>تقسیم انعام بین نفرات</b><div class="muted" style="font-size:12px">هر ردیف: مبلغ و کسانی که در آن شریک‌اند (سهم برابر). نفرات شیفت امروز اول فهرست‌اند. سهم هر نفر در «حقوق ← انعام» حساب می‌شود.</div></div><button type="button" class="btn btn-secondary btn-sm" id="crTipAdd">${P.ic('plus')}ردیف تقسیم</button></div>
+    <div id="crTips" class="stack" style="gap:8px">${A(old?.tipSplits).map(x=>tipRow(x,tipPeople(r.date,x.participants))).join('')}</div><div id="crTipSum" style="font-size:13px"></div><div id="crTipOld"></div></div>
    <div class="between"><div><b>موارد دیگر</b><div class="muted" style="font-size:12px">بیعانه، طلب از مشتری، وصول طلب قبلی و اصلاح پرداخت. اثر هر ردیف بر مغایرت از نوع آن تعیین می‌شود.</div></div><button type="button" class="btn btn-secondary btn-sm" id="crAdjAdd">${P.ic('plus')}ردیف جدید</button></div>
    <div id="crAdj" class="stack" style="gap:8px">${A(old?.otherTransactions).map(a=>adjRow(a,old.id)).join('')}</div></section>
   <section data-pane="3" class="stack" style="gap:var(--s4)" hidden><div id="crSum"></div>${P.field('توضیحات روز',`<textarea class="input textarea" name="notes" rows="2">${esc(r.notes||'')}</textarea>`)}</section>
@@ -115,16 +139,19 @@ function reportForm(id='',presetDate=''){if(!canW())return P.toast(why(),'lock')
    const go=i=>{step=Math.max(0,Math.min(3,i));m.querySelectorAll('[data-pane]').forEach(s=>s.hidden=+s.dataset.pane!==step);m.querySelectorAll('#crSteps button').forEach(b=>b.classList.toggle('active',+b.dataset.step===step));P.$('#crPrev',m).style.visibility=step?'':'hidden';P.$('#crNext',m).style.display=step<3?'':'none';P.$('#crSave',m).style.display=step===3?'':'none';P.$('.modal-body',m).scrollTop=0};
    const live=()=>{const x=readForm(m,old),mm=draft(x);P.$('#crBal',m).innerHTML=badge(mm);if(mm.valid)P.$('#crSale',m).innerHTML=`فروش بدون ارزش افزوده: <b>${TU(mm.salesNet)}</b> · ارزش افزوده: <b>${TU(mm.taxAmount)}</b> · کل فروش با اسنپ: <b>${TU(mm.totalSales)}</b>`;
     for(const k of ['card','cash']){const s=x[k].reduce((a,l)=>a+l.amount,0);P.$(`[data-tot="${k}"]`,m).textContent=s?`جمع: ${P.mt(s/10)} ${P.unitName()}`:''}
-    if(step===3)P.$('#crSum',m).innerHTML=summary(x,mm)};
+    tipLive(m,x);if(step===3)P.$('#crSum',m).innerHTML=summary(x,mm)};
    m.querySelectorAll('.cr-adj').forEach(adjView);go(0);live();
+   if(!HRD()&&window.PeopleReal?.load)Promise.resolve(window.PeopleReal.load()).then(()=>{if(document.body.contains(f)){tipRefill(m,readForm(m,old).date);live()}});
    P.$('#crSteps',m).onclick=e=>{const b=e.target.closest('[data-step]');if(b){go(+b.dataset.step);live()}};
    P.$('#crPrev',m).onclick=()=>{go(step-1);live()};P.$('#crNext',m).onclick=()=>{go(step+1);live()};
    f.addEventListener('input',live);
    f.addEventListener('change',e=>{const a=e.target.closest('.cr-adj');if(a){if(e.target.name==='at'){P.$('[name=af]',a).checked=e.target.selectedOptions[0].dataset.follow==='1'}
      if(e.target.name==='as'&&e.target.value){const o=e.target.selectedOptions[0],amt=P.$('[name=aa]',a);if(!P.num(amt.value))amt.value=Math.round(+o.dataset.left/10);const n=P.$('[name=ad]',a);if(!n.value)n.value='وصول طلب '+o.dataset.name}adjView(a)}live()});
-   f.addEventListener('click',e=>{const d=e.target.closest('[data-del]');if(d){const row=d.closest('.cr-line,.cr-adj'),box=row.parentElement;if(row.classList.contains('cr-line')&&box.children.length===1){P.$('[name=la]',row).value='';P.$('[name=ld]',row).value=''}else row.remove();live();return}
+   f.addEventListener('click',e=>{const d=e.target.closest('[data-del]');if(d){const row=d.closest('.cr-line,.cr-adj,.cr-tip'),box=row.parentElement;if(row.classList.contains('cr-line')&&box.children.length===1){P.$('[name=la]',row).value='';P.$('[name=ld]',row).value=''}else row.remove();live();return}
     const a=e.target.closest('[data-add]');if(a){P.$(a.dataset.add==='card'?'#crCard':'#crCash',m).insertAdjacentHTML('beforeend',lineRow(a.dataset.add));RT.icons();return}
     if(e.target.closest('#crPosAdd')){const h=m.querySelector('[data-pos][hidden]');if(h){h.hidden=false;P.$('input',h).focus()}if(!m.querySelector('[data-pos][hidden]'))e.target.closest('#crPosAdd').remove();return}
+    if(e.target.closest('#crTipAdd')){const x=readForm(m,old),left=Math.max(0,CW.tipTotal(x)-x.tipSplits.reduce((a,t)=>a+N(t.amount),0)),first=!m.querySelector('.cr-tip');
+     P.$('#crTips',m).insertAdjacentHTML('beforeend',tipRow({amount:left},tipPeople(x.date),{pre:first}));RT.icons();live();return}
     if(e.target.closest('#crAdjAdd')){P.$('#crAdj',m).insertAdjacentHTML('beforeend',adjRow({},old?.id||''));const rows=m.querySelectorAll('.cr-adj'),row=rows[rows.length-1];P.$('[name=af]',row).checked=P.$('[name=at]',row).selectedOptions[0].dataset.follow==='1';adjView(row);RT.icons();live()}});
    P.$('#crSave',m).onclick=async()=>{const b=P.$('#crSave',m);errBox(m).textContent='';if(!canW())return errBox(m).textContent=why();const input=readForm(m,old);
     busy(b,true);try{const out=await saveReport(input,old);P.close();P.render();P.toast(out.msg,out.warn.length?'alert-triangle':'check');if(out.warn.length)setTimeout(()=>alert(out.warn.join('\n')),50)}
@@ -149,6 +176,7 @@ function detail(id){const r=reports().find(x=>x.id===id);if(!r)return;const m=CW
   <div class="grid grid-2 mt"><div class="table-wrap"><table class="table"><tbody>${kv('خالص دریافتی سپیدز',T(r.netReceivable))}${kv('ارزش افزوده',T(r.taxAmount))}${kv('بدهکار سپیدز',T(r.debtorAmount))}${kv('کرایه‌ها',T(r.deliveryFeeAmount))}${kv('اسنپ',`${T(r.snappAmount)} · ${fa(N(r.snappReceiptCount))} فیش`)}${kv('فروش بدون ارزش افزوده',T(m.salesNet))}${kv('فیش‌ها (کل / سالن / مشترکین)',fa(`${N(r.receiptCount)} / ${N(r.hallReceiptCount)} / ${N(r.subscriberReceiptCount)}`))}${kv('فروش سالن / مشترکین',`${T(r.hallAmount)} / ${T(r.subscriberAmount)}`)}</tbody></table></div>
   <div class="table-wrap"><table class="table"><tbody>${[1,2,3,4,5,6].map(i=>N(r['pos'+i])?kv('کارتخوان '+fa(i),T(r['pos'+i])):'').join('')}${kv('کارت به کارت',lines('card')||'—')}${kv('نقد تحویلی',lines('cash')||'—')}${kv('انعام داخل صندوق',T(m.tipsInThisCashbox))}${kv('جمع وصول',T(m.actualReceived))}${kv('مغایرت اولیه',signed(m.initialVariance))}${kv('اثر موارد دیگر',signed(m.adjustmentsTotal))}</tbody></table></div></div>
   ${adj.length?`<div class="mt">${P.table(['موارد دیگر','شرح',{t:'اثر',m:1},''],adj)}</div>`:''}
+  ${CW.tipTotal(r)>0?(sp=>`<div class="mt">${sp.length?P.table(['تقسیم انعام',{t:'مبلغ',m:1},{t:'سهم هر نفر',m:1,noSum:1},'نفرات'],sp.map(x=>[esc(x.note||'—'),T(x.amount),T(N(x.amount)/x.participants.length),`<span class="wrap">${x.participants.map(q=>esc(q.name||q.personnelId)).join('، ')}</span>`]),{cls:'no-grid'}):''}${(left=>left>0.5?P.note(`${TU(left)} از انعام این گزارش بین نفرات تقسیم نشده است.`,'hand-heart'):'')(CW.tipTotal(r)-sp.reduce((a,x)=>a+N(x.amount),0))}</div>`)(CW.tipSplitsOf(r)):''}
   ${r.notes?P.note('توضیحات روز: '+esc(r.notes),'message-square'):''}
   <div class="muted" style="font-size:12px;margin-top:var(--s3)">ثبت: ${esc(r.registeredByName||r.registeredByType||'')} ${r.createdAt?esc(new Date(r.createdAt).toLocaleString('fa-IR')):''}${r.updatedBy?` · آخرین ویرایش: ${esc(r.updatedBy)} ${esc(new Date(r.updatedAt).toLocaleString('fa-IR'))}`:''}${r.reviewedBy?` · بررسی: ${esc(r.reviewedBy)}`:''}</div>
   <div id="iwErr" class="neg" role="alert" style="font-size:13px"></div>`,

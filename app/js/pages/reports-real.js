@@ -86,7 +86,7 @@ function balances(p){const out={cash:null,inFlow:0,outFlow:0,start:0,moves:[],no
   out.moves=[...by.values()].sort((a,b)=>b.dir-a.dir||b.v-a.v)}catch(e){}
  try{out.stock=E.positions(IC.state.M,p.to).reduce((s,r)=>s+(r.value||0),0)}catch(e){}
  try{const days=PW.debtSeries(IC.state.raw.inventory,{bucket:'day'}).days.filter(d=>d.date<=p.to);out.supplier=days.length?days.at(-1).debt:0}catch(e){}
- try{const lim=E.CAL.k(E.CAL.i(today())+30);for(const d of FW.dueList(X.mods.finance.doc,today())){if(d.direction==='receivable'){out.rec+=d.amount;continue}out.pay+=d.amount;if(d.overdue)out.overdue+=d.amount;else if(d.due&&d.due<=lim)out.soon+=d.amount}}catch(e){}
+ try{const lim=E.CAL.k(E.CAL.i(today())+30);for(const d of FW.dueList(X.mods.finance.doc,today(),IC.state.raw?.inventory)){if(d.direction==='receivable'){out.rec+=d.amount;continue}out.pay+=d.amount;if(d.overdue)out.overdue+=d.amount;else if(d.due&&d.due<=lim)out.soon+=d.amount}}catch(e){}
  return out}
 /* ---------- BL-035: last year, cost targets, weekly cash plan of next month ---------- */
 // the same months one year earlier (only when every one of them has sales)
@@ -121,13 +121,13 @@ const IE=()=>window.InvEntry;
 // remaining payroll at the start of next month) plus spread estimates of sales, material purchases and other costs
 function cashPlanData(){const fin=X?.mods?.finance?.doc;if(!fin)return null;const t=today(),nk=RC.nextKey(t.slice(0,7)),dated=[],skip={due:0,sup:0,supAmt:0};let start=0;
  try{start=FW.accountLedger(LR().ledgerSrc(),{to:t}).reduce((s,r)=>s+r.balance,0)}catch(e){}
- for(const x of FW.dueList(fin,t)){if(!x.due){skip.due++;continue}dated.push({date:x.due,amount:x.amount,dir:x.direction==='receivable'?'in':'out',kind:x.kind,label:x.title+(x.party?' — '+x.party:'')})}
+ for(const x of FW.dueList(fin,t,IC.state.raw?.inventory)){if(!x.due){skip.due++;continue}dated.push({date:x.due,amount:x.amount,dir:x.direction==='receivable'?'in':'out',kind:x.kind,label:x.title+(x.party?' — '+x.party:'')})}
  try{const inv=IC.state.raw.inventory,sup=window.FinanceReal?.suppliers?.();for(const x of A(inv.purchaseInvoices).filter(PW.isFinal)){const r=PW.invoiceRemaining(inv,x);if(!(r>0.5))continue;const due=sup?PW.dueDate(x,sup):'';if(!due){skip.sup++;skip.supAmt+=r;continue}dated.push({date:due,amount:r,dir:'out',kind:'supplier',label:`فاکتور ${x.invoiceNumber||x.number||''} — ${x.supplierNameSnapshot||''}`})}}catch(e){}
  let payroll=0;try{const hr=PR()?.doc?.(),[y,m]=t.slice(0,7).split('/').map(Number);if(PC&&hr)for(const p of A(hr.personnel).filter(p=>p.status==='فعال'))payroll+=Math.max(0,Z(PC.calc(hr,p,y,m).balance));if(payroll>0.5)dated.push({date:nk+'/01',amount:payroll,dir:'out',kind:'payroll',label:'ماندهٔ حقوق '+ML(t.slice(0,7))+' (پرداخت اول ماه بعد)'})}catch(e){}
  const spread=[];let est=null;try{const pd=LR().planData(),cfg=FW.config(fin),r=FW.calc({...pd.f,reservePercent:cfg.performanceReservePercent}),nf=E.monthRange(nk),dN=E.CAL.i(nf.to)-E.CAL.i(nf.from)+1,mEnd=E.monthRange(t.slice(0,7)).to,dR=E.CAL.i(mEnd)-E.CAL.i(t),add=(amount,dir,kind,label)=>{if(!(amount>0))return;spread.push({amount,dir,kind,label,from:nf.from,to:nf.to});if(dR>0)spread.push({amount:amount*dR/dN,dir,kind,label,from:E.CAL.k(E.CAL.i(t)+1),to:mEnd})};
   add(pd.f.sales,'in','sales','فروش (میانگین ماه‌های اخیر)');add(r.materials,'out','materials','خرید مواد (به نسبت فروش)');add(Z(pd.f.otherExpenses)+Z(pd.f.staffMeal),'out','other','سایر هزینه‌ها و غذای پرسنل');est={sales:pd.f.sales,materials:r.materials,other:Z(pd.f.otherExpenses)+Z(pd.f.staffMeal),months:pd.f.months}}catch(e){}
  return{plan:RC.cashPlan({CAL:E.CAL,today:t,start,dated,spread}),skip,est,payroll,nk}}
-function cashPlanCard(){const x=cashPlanData();if(!x)return'';const {plan,skip,est,nk}=x,kindL={obligation:'بدهی',check:'چک',supplier:'تأمین‌کننده',payroll:'حقوق'};
+function cashPlanCard(){const x=cashPlanData();if(!x)return'';const {plan,skip,est,nk}=x,kindL={obligation:'بدهی',check:'چک',supplierCheque:'چک تأمین‌کننده',supplier:'تأمین‌کننده',payroll:'حقوق'};
  const items=plan.rows.flatMap(r=>r.items.map(i=>({...i,row:r.label}))).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
  return P.card({title:'برنامهٔ نقدی هفتگی '+esc(ML(nk)),sub:`از ماندهٔ امروز همهٔ حساب‌ها (${TS(plan.start)}) با سررسیدهای ثبت‌شده و برآورد فروش و هزینه`,flush:1,
   body:(plan.firstNegative?`<div style="padding:var(--s3) var(--s5) 0">${P.note(`<b>کمبود نقد:</b> ماندهٔ «${fa(esc(plan.firstNegative.label))}» (${fa(plan.firstNegative.from)} تا ${fa(plan.firstNegative.to)}) منفی می‌شود: ${TS(plan.firstNegative.end)}. پرداخت‌های آن هفته را جابه‌جا کنید یا نقد تأمین کنید.`,'alert-triangle')}</div>`:'')+

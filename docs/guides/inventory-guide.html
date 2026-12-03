@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>راهنمای بخش انبار</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{
+ --bg:#f6f4ef;--card:#ffffff;--ink:#1f2328;--muted:#5d6570;--line:#e3ded3;
+ --accent:#9a5b2e;--accent-soft:#f4e7db;--ok:#2f7d4f;--ok-soft:#e3f2e8;--warn:#a86a00;--warn-soft:#fdf1d8;
+ --bad:#b3372f;--bad-soft:#fbe5e2;--info:#2d5f8f;--info-soft:#e2edf7;--kbd:#efebe3;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+ --bg:#16181b;--card:#1f2226;--ink:#e8e6e1;--muted:#a3a9b1;--line:#33373d;
+ --accent:#e0a271;--accent-soft:#3a2b20;--ok:#6cc893;--ok-soft:#1d3327;--warn:#f0bc5e;--warn-soft:#3a3020;
+ --bad:#ef8a80;--bad-soft:#3d2422;--info:#8dbbe6;--info-soft:#1f2e3c;--kbd:#2b2f34;}}
+:root[data-theme="dark"]{
+ --bg:#16181b;--card:#1f2226;--ink:#e8e6e1;--muted:#a3a9b1;--line:#33373d;
+ --accent:#e0a271;--accent-soft:#3a2b20;--ok:#6cc893;--ok-soft:#1d3327;--warn:#f0bc5e;--warn-soft:#3a3020;
+ --bad:#ef8a80;--bad-soft:#3d2422;--info:#8dbbe6;--info-soft:#1f2e3c;--kbd:#2b2f34;}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Vazirmatn,Tahoma,"Segoe UI",sans-serif;line-height:1.95;font-size:16px}
+.wrap{max-width:980px;margin:0 auto;padding:24px 16px 80px}
+header.top{padding:28px 0 8px}
+header.top h1{font-size:30px;margin:0 0 4px;font-weight:800}
+header.top p{margin:0;color:var(--muted)}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.pill{background:var(--accent-soft);color:var(--accent);border-radius:999px;padding:2px 12px;font-size:13px;font-weight:600}
+nav.toc{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px;margin:20px 0}
+nav.toc b{display:block;margin-bottom:4px}
+nav.toc ol{margin:0;padding-inline-start:22px;columns:2;column-gap:28px}
+nav.toc a{color:var(--ink);text-decoration:none}
+nav.toc a:hover{color:var(--accent)}
+@media (max-width:640px){nav.toc ol{columns:1}}
+section{margin-top:40px}
+h2{font-size:23px;margin:0 0 12px;padding-bottom:6px;border-bottom:2px solid var(--accent-soft);font-weight:800}
+h3{font-size:18px;margin:22px 0 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:12px 0}
+.note{border-radius:12px;padding:10px 14px;margin:12px 0;border:1px solid transparent}
+.note.info{background:var(--info-soft);border-color:color-mix(in srgb,var(--info) 30%,transparent)}
+.note.warn{background:var(--warn-soft);border-color:color-mix(in srgb,var(--warn) 30%,transparent)}
+.note.bad{background:var(--bad-soft);border-color:color-mix(in srgb,var(--bad) 30%,transparent)}
+.note.ok{background:var(--ok-soft);border-color:color-mix(in srgb,var(--ok) 30%,transparent)}
+.note b:first-child{margin-inline-end:4px}
+.path{display:inline-block;background:var(--kbd);border:1px solid var(--line);border-radius:7px;padding:0 7px;font-size:14px;white-space:nowrap}
+.btnl{display:inline-block;background:var(--accent);color:#fff;border-radius:7px;padding:0 8px;font-size:14px;white-space:nowrap}
+:root[data-theme="dark"] .btnl{color:#1b1b1b}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .btnl{color:#1b1b1b}}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{border-bottom:1px solid var(--line);padding:7px 8px;text-align:start;vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:14px}
+.tbl{overflow-x:auto}
+/* checklist */
+.prog{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0}
+.bar{height:10px;background:var(--line);border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--ok);transition:width .3s}
+.prog small{color:var(--muted)}
+.grp{margin-top:18px}
+.grp h3{display:flex;align-items:center;gap:8px}
+.tag{font-size:12px;border-radius:999px;padding:0 9px;font-weight:600}
+.tag.p1{background:var(--bad-soft);color:var(--bad)}
+.tag.p2{background:var(--warn-soft);color:var(--warn)}
+.tag.p3{background:var(--info-soft);color:var(--info)}
+label.task{display:flex;gap:10px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:8px 0;cursor:pointer}
+label.task input{margin-top:7px;width:18px;height:18px;accent-color:var(--ok);flex:none}
+label.task.done{opacity:.6}
+label.task.done .t{text-decoration:line-through}
+.task .t{font-weight:600}
+.task .d{display:block;color:var(--muted);font-size:14.5px}
+/* steps */
+.step{display:grid;grid-template-columns:44px 1fr;gap:12px;margin:18px 0}
+.num{width:44px;height:44px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:800;font-size:18px}
+:root[data-theme="dark"] .num{color:#1b1b1b}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .num{color:#1b1b1b}}
+.step .card{margin:0}
+.step h3{margin-top:0}
+.step ol,.step ul{margin:6px 0;padding-inline-start:22px}
+.who{font-size:13px;color:var(--muted)}
+/* flow */
+.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;margin:12px 0}
+.fbox{flex:1 1 150px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;text-align:center}
+.fbox b{display:block}
+.fbox small{color:var(--muted);display:block;line-height:1.6}
+.farrow{align-self:center;color:var(--accent);font-weight:800;font-size:20px}
+@media (max-width:640px){.farrow{transform:rotate(-90deg);flex-basis:100%;text-align:center}}
+.formula{font-size:17px;text-align:center;background:var(--accent-soft);border-radius:12px;padding:12px;margin:10px 0;font-weight:600}
+details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:8px 0}
+summary{cursor:pointer;font-weight:600}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.toolbar button{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:9px;padding:3px 12px;cursor:pointer}
+footer{margin-top:48px;color:var(--muted);font-size:14px;border-top:1px solid var(--line);padding-top:12px}
+@media print{
+ .toolbar,.prog,nav.toc{display:none}
+ body{background:#fff;color:#000}
+ .card,label.task,details{break-inside:avoid}
+ details{display:block}details>*{display:block}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+ <h1>راهنمای بخش انبار</h1>
+ <p>پنل مدیریت کافه‌رستوران رایو: کارهایی که باید انجام شود تا عددهای انبار درست باشد، و آموزش قدم‌به‌قدم کار با این بخش.</p>
+ <div class="meta"><span class="pill">به‌روز تا ۱۴۰۵/۰۹/۱۱</span><span class="pill">برای مدیر، انباردار و سرپرست شیفت</span></div>
+ <div class="toolbar">
+  <button type="button" id="themeBtn">تم روشن / تیره</button>
+  <button type="button" onclick="window.print()">چاپ</button>
+  <button type="button" id="resetBtn">پاک کردن تیک‌ها</button>
+ </div>
+</header>
+
+<nav class="toc">
+ <b>فهرست</b>
+ <ol>
+  <li><a href="#why">انبار چطور حساب می‌کند</a></li>
+  <li><a href="#todo">چک‌لیست درست کردن داده‌ها</a></li>
+  <li><a href="#map">نقشهٔ بخش انبار</a></li>
+  <li><a href="#start">شروع: راه‌اندازی در ۴ قدم</a></li>
+  <li><a href="#daily">کار روزانه</a></li>
+  <li><a href="#count">شمارش و مغایرت</a></li>
+  <li><a href="#fix">اصلاح اشتباه‌ها</a></li>
+  <li><a href="#routine">روال روزانه، هفتگی، ماهانه</a></li>
+  <li><a href="#faq">اشتباه‌های رایج</a></li>
+ </ol>
+</nav>
+
+<!-- ============ 1 ============ -->
+<section id="why">
+<h2>۱. انبار چطور حساب می‌کند</h2>
+<p>برنامه موجودی را خودش حساب می‌کند. اگر یکی از ثبت‌ها جا بیفتد یا اشتباه باشد، موجودی و مغایرت هم غلط درمی‌آید. پس قبل از هر چیز این را بدانید:</p>
+<div class="formula">موجودی مورد انتظار = آخرین شمارش + ورود کالا − فروش (طبق رسپی) − پرتی و مصرف</div>
+<div class="formula">مغایرت = آنچه شمردید − موجودی مورد انتظار</div>
+
+<p>مسیر کالا در رستوران:</p>
+<div class="flow">
+ <div class="fbox"><b>فاکتور خرید</b><small>روز تحویل، با «ورود به انبار»</small></div>
+ <div class="farrow">←</div>
+ <div class="fbox"><b>انبار اصلی</b><small>انبار قفل‌دار؛ مسئول: انباردار</small></div>
+ <div class="farrow">←</div>
+ <div class="fbox"><b>حوالهٔ خروج</b><small>هر بار که چیزی از انبار بیرون می‌رود</small></div>
+ <div class="farrow">←</div>
+ <div class="fbox"><b>تولید</b><small>آشپزخانه، بار، یخچال‌ها</small></div>
+ <div class="farrow">←</div>
+ <div class="fbox"><b>فروش · پرتی · مصرف</b><small>فروش از فایل سپیدز و رسپی؛ پرتی و مصرف با فرم</small></div>
+</div>
+
+<div class="card">
+ <b>سه نکتهٔ پایه</b>
+ <ul>
+  <li><b>شمارش افتتاحیه</b> نقطهٔ شروع یک قلم است (موجودی <u>اول</u> آن روز). <b>شمارش کل (انبارگردانی)</b> موجودی <u>آخر</u> آن روز است.</li>
+  <li>قلمی که در یک شمارش ثبت نشده، از شمارش قبلی خودش ادامه پیدا می‌کند. مقدار <b>صفر</b> یعنی «شمرده شد و نبود»؛ خالی گذاشتن یعنی «شمرده نشد».</li>
+  <li>همهٔ مبلغ‌ها به <b>ریال</b> وارد می‌شود، همان عددی که روی فاکتور یا سپیدز است.</li>
+ </ul>
+</div>
+<div class="note warn"><b>مهم:</b>بدون فایل فروش سپیدز، برنامه نمی‌داند چه چیزی فروخته شده. آن وقت همهٔ مصرف واقعی «کسری» دیده می‌شود.</div>
+</section>
+
+<!-- ============ 2 ============ -->
+<section id="todo">
+<h2>۲. چک‌لیست درست کردن داده‌ها</h2>
+<p>این کارها را به همین ترتیب انجام دهید. تا کارهای «فوری» تمام نشده، مغایرت و درصد بهای مواد قابل استناد نیست. تیک‌ها فقط در همین مرورگر ذخیره می‌شوند.</p>
+<div class="prog"><div class="bar"><i id="barFill"></i></div><small id="barTxt"></small></div>
+
+<div class="grp">
+ <h3><span class="tag p1">فوری</span> پیش‌نیاز</h3>
+ <label class="task"><input type="checkbox" data-k="up"><span><span class="t">پوشهٔ <span class="path">app/</span> را کامل روی سرور آپلود کنید و پنل را با Ctrl+F5 باز کنید.</span><span class="d">همهٔ امکاناتی که در این راهنما آمده با همین آپلود فعال می‌شود: گردش قلم، موجودی در تاریخ، انبار بسته برای همهٔ اقلام، اصلاح قیمت‌ها و پیشنهاد ادغام.</span></span></label>
+ <label class="task"><input type="checkbox" data-k="acc"><span><span class="t">دسترسی‌ها را تنظیم کنید.</span><span class="d"><span class="path">پرسنل ← پرونده ← حساب پنل پرسنل</span>. انباردار: «حوالهٔ خروج از انبار» و «شمارش موجودی انبار». تحویل‌گیرندهٔ خرید: «ثبت فاکتور خرید». سرپرست شیفت: «ثبت ضایعات و پرتی». کسی که شمارش را اصلاح می‌کند: «ویرایش، ابطال و بازگردانی ثبت‌های انبار».</span></span></label>
+</div>
+
+<div class="grp">
+ <h3><span class="tag p1">فوری</span> شمارش‌هایی که گرم به‌جای کیلو ثبت شده</h3>
+ <p class="who">روش برای همه: در <span class="path">انبار ← موجودی</span> نام قلم را جستجو کنید، روی نام بزنید (گردش قلم باز می‌شود)، مداد کنار همان شمارش را بزنید، عدد درست و علت را بنویسید و ذخیره کنید.</p>
+ <label class="task"><input type="checkbox" data-k="f1"><span><span class="t">به‌لیمو: افتتاحیهٔ ۱۴۰۵/۰۶/۰۱ از ۵۰۰ به <b>۰٫۵</b> کیلو</span><span class="d">مغایرت ۱ آذر از حدود ۵۰۰ کیلو (نزدیک ۹۲۵ میلیون تومان) به حدود نیم کیلو می‌رسد.</span></span></label>
+ <label class="task"><input type="checkbox" data-k="f2"><span><span class="t">گل گاوزبان ۶۰۰ ← <b>۰٫۶</b> · گل پنیرک کرمانی ۱۵۰ ← <b>۰٫۱۵</b> · چای سبز لاهیجان ۱۶۵ ← <b>۰٫۱۶۵</b> کیلو</span><span class="d">همه در افتتاحیهٔ ۱ شهریور.</span></span></label>
+ <label class="task"><input type="checkbox" data-k="f3"><span><span class="t">فلفل دلمه سبز گلخانه ۸۰۰، گل بابونه ۷۰، آویشن ۷۰ کیلو را بررسی کنید</span><span class="d">به احتمال زیاد گرم بوده‌اند. فهرست کامل در <span class="path">انبار ← ایرادهای داده ← شمارش با احتمال خطای واحد</span> است.</span></span></label>
+ <label class="task"><input type="checkbox" data-k="f4"><span><span class="t">ران گوساله: شمارش کل ۱۴۰۵/۰۹/۰۱ مقدار ۵۰۰٫۵ کیلو ثبت شده</span><span class="d">مقدار مورد انتظار حدود ۳ کیلو است. اگر ۵۰۰ گرم بوده، ۰٫۵ بنویسید.</span></span></label>
+ <label class="task"><input type="checkbox" data-k="f5"><span><span class="t">بعد از اصلاح‌ها: <span class="btnl">بازمحاسبهٔ مغایرت‌ها</span> در <span class="path">انبار ← انبارگردانی</span></span><span class="d">مغایرت ذخیره‌شدهٔ شمارش‌های قدیمی با عددهای تازه دوباره حساب می‌شود.</span></span></label>
+</div>
+
+<div class="grp">
+ <h3><span class="tag p1">فوری</span> فروش</h3>
+ <label class="task"><input type="checkbox" data-k="s1"><span><span class="t">فایل فروش آیتم‌های سپیدز را برای همهٔ روزهای آبان و آذر وارد کنید</span><span class="d"><span class="path">انبار ← فروش آیتم‌ها ← ثبت فروش از فایل Excel</span>. الان از آبان فقط یک روز ثبت شده است. فروش فایل از ۲۰ آبان به بعد هم از فروش واقعی خیلی کمتر است.</span></span></label>
+ <label class="task"><input type="checkbox" data-k="s2"><span><span class="t">اگر فایل فروش مهر را دارید، آن را هم وارد کنید</span><span class="d">بدون آن، مصرف مهر به حساب آبان می‌آید.</span></span></label>
+ <label class="task"><input type="checkbox" data-k="s3"><span><span class="t">آیتم‌های پرفروش بدون رسپی را کامل کنید</span><span class="d"><span class="path">منو ← تکمیل رسپی‌ها</span>. آیتمی که رسپی ندارد، هیچ چیزی از انبار کم نمی‌کند.</span></span></label>
+</div>
+
+<div class="grp">
+ <h3><span class="tag p2">مهم</span> قیمت‌ها</h3>
+ <label class="task"><input type="checkbox" data-k="p1"><span><span class="t">قیمت آخرین خرید ۳۲ قلم را اصلاح کنید</span><span class="d"><span class="path">اطلاعات پایه ← کالاها و مواد</span>، کادر بالای صفحه ← «پیش‌نمایش و اصلاح» ← «دانلود پشتیبان قیمت‌گذاری» ← «اصلاح روی سرور». فایل پشتیبان را نگه دارید. اگر چیزی غلط شد، همان‌جا «بازگرداندن» را بزنید.</span></span></label>
+ <label class="task"><input type="checkbox" data-k="p2"><span><span class="t">قیمت‌های موقت (۰ تا ۱۰۰۰ تومان) را درست کنید</span><span class="d">در «کالاها و مواد» صافی «قیمت مشکوک» را بزنید. اولویت با اقلامی است که در رسپی هستند: نمک، زیتون بی‌هسته، آب آلوورا، سس خردل دیژون.</span></span></label>
+ <label class="task"><input type="checkbox" data-k="p3"><span><span class="t">اندازهٔ بستهٔ اقلامی را که معلوم نیست ثبت کنید</span><span class="d">پولد بیف (هر بسته چند کیلو است؟)، عصارهٔ زعفران (هر بسته چند گرم است؟)، پنیر موزارلا توپی (هر توپ ۱۸۰ گرم است؟ قیمت فاکتور برای یک توپ است یا یک کیلو؟).</span></span></label>
+</div>
+
+<div class="grp">
+ <h3><span class="tag p2">مهم</span> فهرست کالاها</h3>
+ <label class="task"><input type="checkbox" data-k="c1"><span><span class="t">پاک‌سازی: پیشنهادهای ادغام را بررسی کنید</span><span class="d"><span class="path">کالاها و مواد ← پاک‌سازی</span>. دو قلمی که یک ماده‌اند (مثلاً «کره تکنفره» و «کره یکنفره صبحانه پرسنل») را با «ادغام با …» یکی کنید. اگر دو چیز جدا هستند، کاری نکنید. بعد بقیهٔ پاک‌سازی را اجرا کنید.</span></span></label>
+ <label class="task"><input type="checkbox" data-k="c2"><span><span class="t">ادغام‌های باقی‌مانده</span><span class="d">قهوه، چای سیاه، پارمسان، کره، روغن سرخ کردنی، نان برگر و بقیه (فهرست کامل در فایل کارهای مالک). «خیار شورر» در «خیار شور» ادغام شود.</span></span></label>
+ <label class="task"><input type="checkbox" data-k="c3"><span><span class="t">اقلامی که موجودی دارند ولی دیگر استفاده نمی‌شوند</span><span class="d">آرد سوخاری، سوسیس آلمانی، سوسیس هلندی. اگر واقعاً نیستند، در شمارش بعدی صفر بنویسید و بعد حذف یا آرشیو کنید.</span></span></label>
+</div>
+
+<div class="grp">
+ <h3><span class="tag p2">مهم</span> تنظیمات انبار</h3>
+ <label class="task"><input type="checkbox" data-k="t1"><span><span class="t">محل‌های شمارش را تعریف کنید</span><span class="d"><span class="path">انبار ← تنظیمات انبار ← محل‌های شمارش</span>: انبار اصلی، یخچال آشپزخانه، یخچال بار، فریزر، انبار خشک (هر جایی که جدا شمرده می‌شود).</span></span></label>
+ <label class="task"><input type="checkbox" data-k="t2"><span><span class="t">اقلام کم‌ارزش را «کنارگذاشته» کنید</span><span class="d">سطح کنترل هر گروه یا قلم. مغایرت اقلام کنارگذاشته (مثل دستمال و نی) جدا نشان داده می‌شود و عدد اصلی را شلوغ نمی‌کند.</span></span></label>
+ <label class="task"><input type="checkbox" data-k="t3"><span><span class="t">انبار بسته را برای همهٔ اقلام روشن کنید</span><span class="d"><span class="path">تنظیمات انبار ← انبار بسته</span> ← «همهٔ اقلام انبار…». گروه‌هایی که مستقیم به آشپزخانه می‌روند (میوه و سبزی تازه، نان) را تیک بزنید. محل «انبار اصلی» را تیک بزنید. تاریخ شروع را روز انبارگردانی قدم بعد بگذارید و ذخیره کنید.</span></span></label>
+ <label class="task"><input type="checkbox" data-k="t4"><span><span class="t">دفتر تعویض روغن را شروع کنید</span><span class="d"><span class="path">تنظیمات انبار ← شروع دفتر تعویض روغن</span>. از این به بعد هر تعویض در <span class="path">ضایعات ← تعویض روغن</span> ثبت شود.</span></span></label>
+</div>
+
+<div class="grp">
+ <h3><span class="tag p3">شروع تمیز</span> انبارگردانی مبنا و آموزش پرسنل</h3>
+ <label class="task"><input type="checkbox" data-k="b1"><span><span class="t">یک انبارگردانی کامل با محل انجام دهید</span><span class="d">در روز شروع انبار بسته: انبار اصلی جدا، یخچال‌ها و آشپزخانه جدا (روش در <a href="#s3">قدم ۳</a>). این شمارش مبنای همهٔ مغایرت‌های بعدی است.</span></span></label>
+ <label class="task"><input type="checkbox" data-k="b2"><span><span class="t">به انباردار آموزش دهید</span><span class="d">هر خروج از انبار همان لحظه با «حوالهٔ خروج از انبار». حواله‌ای که صبح برای دیشب ثبت می‌شود، دکمهٔ «دیروز (دیشب)» را می‌خواهد.</span></span></label>
+ <label class="task"><input type="checkbox" data-k="b3"><span><span class="t">به تحویل‌گیرندهٔ خرید آموزش دهید</span><span class="d">فاکتور را روز تحویل ثبت کند. خرید قلم انباری با کارت تنخواه هم با «فاکتور خرید» ثبت شود، نه هزینهٔ تنخواه.</span></span></label>
+ <label class="task"><input type="checkbox" data-k="b4"><span><span class="t">به سرپرست بار آموزش دهید</span><span class="d">شمارش نوشیدنی هر شب ثبت شود. خانهٔ زرد «ورودی روز» یعنی عدد او با حوالهٔ انبار فرق دارد.</span></span></label>
+ <label class="task"><input type="checkbox" data-k="b5"><span><span class="t">تب «ایرادهای داده» را به صفر برسانید</span><span class="d">هر ردیف دکمهٔ رفع دارد. تا صفر نشده، مغایرت قابل استناد نیست.</span></span></label>
+</div>
+</section>
+
+<!-- ============ 3 ============ -->
+<section id="map">
+<h2>۳. نقشهٔ بخش انبار</h2>
+<p>تب‌های بخش انبار در شش گروه بالای صفحه هستند. روی گروه بزنید تا تب‌هایش در ردیف دوم باز شوند.</p>
+<div class="card tbl">
+<table>
+ <thead><tr><th>گروه</th><th>تب</th><th>به چه کار می‌آید</th></tr></thead>
+ <tbody>
+  <tr><td rowspan="3"><b>داشبورد</b></td><td>داشبورد کنترل</td><td>خلاصهٔ مغایرت، پرتی و ایرادها (فقط خواندنی)</td></tr>
+  <tr><td>ایرادهای داده</td><td>فهرست اشکال‌های داده با دکمهٔ رفع؛ باید صفر شود</td></tr>
+  <tr><td>گزارش‌های انبار</td><td>گزارش‌های دوره‌ای</td></tr>
+  <tr><td rowspan="3"><b>موجودی و سفارش</b></td><td>موجودی</td><td>موجودی امروز یا هر تاریخ شمارش؛ کلیک روی نام = گردش قلم</td></tr>
+  <tr><td>نقطهٔ سفارش</td><td>چه چیزی زیر حداقل است و چقدر باید خرید</td></tr>
+  <tr><td>درخواست خرید</td><td>درخواست‌های خرید پرسنل</td></tr>
+  <tr><td><b>ورود کالا</b></td><td>ورود کالا</td><td>کالایی که بدون فاکتور وارد انبار شده</td></tr>
+  <tr><td rowspan="3"><b>فروش و ضایعات</b></td><td>فروش آیتم‌ها</td><td>ورود فایل فروش سپیدز</td></tr>
+  <tr><td>ضایعات</td><td>پرتی، فساد، مصرف پرسنل، مهمان، تست محصول، تعویض روغن</td></tr>
+  <tr><td>الگوی مصرف</td><td>کدام قلم بیش از حد عادی پرت یا کسر دارد</td></tr>
+  <tr><td rowspan="3"><b>شمارش</b></td><td>شمارش امروز</td><td>فهرست کوتاه شمارش روزانه (اقلام گران زودبه‌زود)</td></tr>
+  <tr><td>انبارگردانی</td><td>ثبت شمارش، مغایرت، بازمحاسبه</td></tr>
+  <tr><td>شمارش نوشیدنی</td><td>کنترل روزانهٔ یخچال‌های نوشیدنی</td></tr>
+  <tr><td><b>تنظیمات انبار</b></td><td>تنظیمات</td><td>محل‌ها، سطح کنترل، انبار بسته، تعویض روغن</td></tr>
+  <tr><td><b>انبار بسته</b></td><td>انبار بسته</td><td>حواله‌ها، موجودی انبار اصلی امروز، کسری انبار اصلی و کسری تولید جدا</td></tr>
+ </tbody>
+</table>
+</div>
+<div class="note info"><b>تعریف کالاها</b>(نام، واحد، بسته، قیمت) در <span class="path">اطلاعات پایه ← کالاها و مواد</span> است، نه در خود بخش انبار.</div>
+</section>
+
+<!-- ============ 4 ============ -->
+<section id="start">
+<h2>۴. شروع: راه‌اندازی در ۴ قدم</h2>
+
+<div class="step"><div class="num">۱</div><div class="card">
+ <h3>کالاها را مرتب کنید</h3>
+ <div class="who">چه کسی: مدیر · یک بار</div>
+ <ol>
+  <li><span class="path">اطلاعات پایه ← کالاها و مواد</span> را باز کنید.</li>
+  <li>برای هر قلم این سه چیز درست باشد: <b>واحد اصلی</b> (همان که می‌شمارید: کیلو، عدد، لیتر)، <b>واحد خرید و اندازهٔ بسته</b> (مثلاً «۱ سطل = ۶ کیلو») و <b>قیمت آخرین خرید</b> برای یک واحد خرید.</li>
+  <li>«پاک‌سازی» را بزنید: پیشنهادهای ادغام را ببینید، تکراری‌ها را ادغام کنید و اقلام بی‌استفاده را آرشیو کنید.</li>
+ </ol>
+ <div class="note warn"><b>هیچ‌وقت</b>کد یک قلم را عوض نکنید و قلمی را که سابقه دارد حذف نکنید. تکراری را <b>ادغام</b> و بی‌استفاده را <b>آرشیو</b> کنید.</div>
+</div></div>
+
+<div class="step"><div class="num">۲</div><div class="card">
+ <h3>تنظیمات انبار</h3>
+ <div class="who">چه کسی: مدیر · یک بار</div>
+ <ol>
+  <li><span class="path">انبار ← تنظیمات انبار ← محل‌های شمارش</span>: هر جایی را که جدا می‌شمارید اضافه کنید.</li>
+  <li>سطح کنترل: اقلام گران و حساس «دقیق»، اقلام کم‌ارزش «کنارگذاشته».</li>
+  <li>انبار بسته: «همهٔ اقلام انبار…»، گروه‌های تحویل مستقیم، محل «انبار اصلی»، تاریخ شروع (روز قدم ۳)، «فعال» و ذخیره.</li>
+ </ol>
+</div></div>
+
+<div class="step" id="s3"><div class="num">۳</div><div class="card">
+ <h3>انبارگردانی مبنا</h3>
+ <div class="who">چه کسی: مدیر با دو نفر از پرسنل · بهتر است آخر شب یا قبل از باز شدن</div>
+ <ol>
+  <li>اگر نوشیدنی دارید، اول <b>شمارش نوشیدنی شب</b> را ثبت کنید.</li>
+  <li><span class="path">انبار ← انبارگردانی</span> ← <span class="btnl">ثبت شمارش</span>.</li>
+  <li>برای شمارش روی کاغذ: «فرم خالی Excel» یا «چاپ فرم» را بگیرید و به پرسنل بدهید.</li>
+  <li>شمارش <b>کور</b> است: پرسنل موجودی برنامه را نمی‌بینند و فقط آنچه هست را می‌نویسند.</li>
+  <li>قلمی که در چند جا هست: با <b>«+ محل»</b> هر جا را جدا بنویسید (انبار اصلی ۵ کیلو، یخچال آشپزخانه ۱٫۲ کیلو). برنامه آن‌ها را جمع می‌کند.</li>
+  <li>«افزودن مانده شب یخچال‌ها» نوشیدنی‌های یخچال را از شمارش نوشیدنی می‌آورد. فقط نوشیدنی‌های داخل انبار را بشمارید.</li>
+  <li>فرم پرشدهٔ Excel را با «ورود فرم پرشده» وارد کنید، پیش‌نمایش را ببینید و ذخیره کنید.</li>
+ </ol>
+ <div class="note info"><b>قاعده:</b>قلمی که نیست = <b>۰</b>. قلمی که نشمردید = <b>خالی</b>. این دو با هم فرق دارند.</div>
+</div></div>
+
+<div class="step"><div class="num">۴</div><div class="card">
+ <h3>پرسنل را راه بیندازید</h3>
+ <div class="who">چه کسی: مدیر · یک بار، با یک هفته پیگیری</div>
+ <ul>
+  <li>لینک اپ پرسنل را به هر کس بدهید و روی گوشی «افزودن به صفحهٔ اصلی» کنید.</li>
+  <li>به هر نفر فقط دسترسی کار خودش را بدهید (پیش‌نیاز در چک‌لیست).</li>
+  <li>هفتهٔ اول هر روز ثبت‌ها را در پنل ببینید. نام ثبت‌کننده روی هر ثبت هست.</li>
+ </ul>
+</div></div>
+</section>
+
+<!-- ============ 5 ============ -->
+<section id="daily">
+<h2>۵. کار روزانه</h2>
+
+<div class="step"><div class="num">۵</div><div class="card">
+ <h3>ورود کالا: فاکتور خرید</h3>
+ <div class="who">چه کسی: تحویل‌گیرندهٔ خرید · روز تحویل</div>
+ <ol>
+  <li><span class="btnl">ثبت جدید</span> ← «فاکتور خرید» (یا از اپ پرسنل).</li>
+  <li>تأمین‌کننده را انتخاب کنید. خرید از مغازه یا بازار = «فروشندهٔ متفرقه» با نوشتن نام.</li>
+  <li>برای هر سطر: کالا، مقدار، اندازهٔ بسته روی فاکتور و قیمت (ریال).</li>
+  <li>«ورود به انبار» روشن بماند. فاکتور همان رسید انبار است و رسید جدا لازم نیست.</li>
+ </ol>
+ <div class="note info"><b>قیمت:</b>اگر فاکتور بسته‌ای غیر از بستهٔ کاتالوگ دارد (مثلاً شانهٔ ۱۸۰تایی تخم‌مرغ)، برنامه قیمت را خودش به بستهٔ کاتالوگ تبدیل می‌کند.</div>
+ <div class="note warn"><b>تنخواه:</b>اگر با کارت تنخواه قلم انباری (لیمو، شکر، شیر) خریدید، آن را با «فاکتور خرید» ثبت کنید: فروشندهٔ متفرقه، محل پرداخت «کارت تنخواه». چیزهایی که کالای انبار نیستند (باتری، لامپ) فقط در تنخواه ثبت شوند.</div>
+ <p>کالایی که بدون فاکتور آمده (هدیه، برگشت): <span class="path">انبار ← ورود کالا</span> ← <span class="btnl">ثبت ورود</span>.</p>
+</div></div>
+
+<div class="step"><div class="num">۶</div><div class="card">
+ <h3>حوالهٔ خروج از انبار</h3>
+ <div class="who">چه کسی: انباردار · همان لحظه که کالا بیرون می‌رود</div>
+ <ol>
+  <li>اپ پرسنل ← «حوالهٔ خروج از انبار» (یا در پنل: <span class="path">انبار ← انبار بسته</span> ← <span class="btnl">ثبت حواله</span>).</li>
+  <li>روز را با دکمهٔ بزرگ انتخاب کنید: <b>«امروز»</b> یا <b>«دیروز (دیشب)»</b>. صبح که حوالهٔ دیشب را ثبت می‌کنید، حتماً «دیروز (دیشب)» را بزنید.</li>
+  <li>بخش مقصد (آشپزخانه، بار)، کالا و مقدار را بنویسید و ثبت کنید.</li>
+ </ol>
+ <div class="note ok"><b>خودکار:</b>حوالهٔ نوشابه و نوشیدنی به بار، «ورودی روز» شمارش نوشیدنی را خودش پر می‌کند.</div>
+</div></div>
+
+<div class="step"><div class="num">۷</div><div class="card">
+ <h3>پرتی و مصرف</h3>
+ <div class="who">چه کسی: سرپرست شیفت یا آشپز · همان روز</div>
+ <ol>
+  <li><span class="path">انبار ← ضایعات</span> ← <span class="btnl">ثبت پرتی / مصرف</span> (یا از اپ پرسنل).</li>
+  <li>نوع را درست انتخاب کنید: فساد/انقضا، شکستگی، مفقودی، مصرف پرسنلی، مهمان مدیریت، <b>تست محصول</b>، سایر مصرف مجاز.</li>
+  <li>کالا یا آیتم منو، مقدار و توضیح کوتاه بنویسید.</li>
+ </ol>
+ <p>تعویض روغن سرخ‌کن: <span class="path">ضایعات</span> ← <span class="btnl">تعویض روغن</span> («کامل» یا «افزودن»، با سرخ‌کن درست).</p>
+ <div class="note info"><b>تست غذای تازه:</b>مواد را با فاکتور بخرید و مصرف را با نوع «تست محصول» ثبت کنید. این‌طوری کسری انبار دیده نمی‌شود و هزینهٔ تست جدا پیداست.</div>
+</div></div>
+
+<div class="step"><div class="num">۸</div><div class="card">
+ <h3>شمارش نوشیدنی شب</h3>
+ <div class="who">چه کسی: سرپرست بار یا صندوقدار · آخر هر شب</div>
+ <ol>
+  <li>اپ پرسنل ← «شمارش نوشیدنی» (یا <span class="path">انبار ← شمارش نوشیدنی</span>).</li>
+  <li>برای هر نوشیدنی ماندهٔ یخچال را بنویسید. «ورودی روز» از حواله پر شده است.</li>
+  <li>خانهٔ <span style="background:var(--warn-soft);padding:0 6px;border-radius:5px">زرد</span> یعنی عدد ورودی با حواله فرق دارد. اگر عدد پرسنل اشتباه است، عدد حواله را بنویسید.</li>
+ </ol>
+</div></div>
+
+<div class="step"><div class="num">۹</div><div class="card">
+ <h3>ورود فایل فروش سپیدز</h3>
+ <div class="who">چه کسی: مدیر یا حسابدار · روزانه یا دست‌کم هفتگی</div>
+ <ol>
+  <li>از سپیدز گزارش «تعداد فروش کالا» را برای روز (یا بازه) Excel بگیرید.</li>
+  <li><span class="path">انبار ← فروش آیتم‌ها</span> ← «ثبت فروش از فایل Excel».</li>
+  <li>پیش‌نمایش را ببینید. آیتم‌هایی که نامشان پیدا نشد را به آیتم منو وصل کنید و ذخیره کنید.</li>
+ </ol>
+ <div class="note warn"><b>بدون این فایل</b>فروش از انبار کم نمی‌شود و همه چیز «کسری» دیده می‌شود.</div>
+</div></div>
+</section>
+
+<!-- ============ 6 ============ -->
+<section id="count">
+<h2>۶. شمارش و مغایرت</h2>
+
+<div class="step"><div class="num">۱۰</div><div class="card">
+ <h3>شمارش امروز (چند دقیقه در روز)</h3>
+ <div class="who">چه کسی: انباردار · هر روز</div>
+ <p>به‌جای اینکه همه چیز هر هفته شمرده شود، برنامه هر روز یک فهرست کوتاه می‌سازد: اقلام گران (گروه A) زود به زود و اقلام ارزان (گروه C) ماهی یک بار.</p>
+ <ol>
+  <li><span class="path">انبار ← شمارش امروز</span>.</li>
+  <li>فهرست امروز را بشمارید و ثبت کنید.</li>
+ </ol>
+</div></div>
+
+<div class="step"><div class="num">۱۱</div><div class="card">
+ <h3>انبارگردانی کامل</h3>
+ <div class="who">چه کسی: مدیر با پرسنل · آخر هر ماه (یا هر دو هفته)</div>
+ <p>روش مثل <a href="#s3">قدم ۳</a> است. بعد از ذخیره:</p>
+ <ol>
+  <li>در <span class="path">انبار ← انبارگردانی</span> کارت انبارگردانی را ببینید: موجودی شروع، ورود، فروش، پرتی، موجودی مورد انتظار، شمارش و <b>مغایرت خالص</b>.</li>
+  <li>«بررسی مغایرت‌ها» را باز کنید و از بزرگ‌ترین مبلغ شروع کنید.</li>
+  <li>برای هر مغایرت بزرگ از خودتان بپرسید: شمارش درست بود؟ واحد درست بود (گرم یا کیلو)؟ فاکتوری جا مانده؟ فروش آن روزها وارد شده؟ رسپی درست است؟</li>
+ </ol>
+ <div class="note info"><b>انبار بسته:</b>در تب <span class="path">انبار بسته</span> کسری <b>انبار اصلی</b> (مسئول: انباردار) و کسری <b>تولید</b> (مسئول: آشپزخانه و بار) جدا نشان داده می‌شود. از دومین انبارگردانی با محل، این عددها پیدا می‌شوند.</div>
+</div></div>
+
+<div class="card">
+ <b>مغایرت را چطور بخوانید</b>
+ <div class="tbl"><table>
+  <thead><tr><th>نشانه</th><th>معمولاً یعنی</th></tr></thead>
+  <tbody>
+   <tr><td>کسری خیلی بزرگ و گرد (۵۰۰، ۱۰۰۰)</td><td>اشتباه واحد: گرم به‌جای کیلو در شمارش یا افتتاحیه</td></tr>
+   <tr><td>اضافی بزرگ</td><td>فاکتوری که ثبت نشده، یا شمارش اشتباه</td></tr>
+   <tr><td>کسری در همهٔ اقلام یک دوره</td><td>فایل فروش آن روزها وارد نشده</td></tr>
+   <tr><td>کسری فقط در یک یا دو ماده</td><td>رسپی کم‌تر از مصرف واقعی، پرتی ثبت‌نشده، یا گم شدن</td></tr>
+   <tr><td>موجودی منفی</td><td>خروج یا فروش بیش از ورود؛ معمولاً فاکتور جا افتاده</td></tr>
+  </tbody>
+ </table></div>
+</div>
+</section>
+
+<!-- ============ 7 ============ -->
+<section id="fix">
+<h2>۷. اصلاح اشتباه‌ها</h2>
+
+<div class="step"><div class="num">۱۲</div><div class="card">
+ <h3>گردش قلم: همه چیزِ یک کالا در یک پنجره</h3>
+ <ol>
+  <li><span class="path">انبار ← موجودی</span>، نام قلم را جستجو کنید و روی نامش بزنید.</li>
+  <li>پنجرهٔ «گردش قلم» باز می‌شود: هر شمارش، هر ورود، فروش و پرتی بین دو شمارش، موجودی مورد انتظار و مغایرت. صفحه عوض نمی‌شود.</li>
+  <li><b>مداد</b> کنار هر شمارش = اصلاح مقدار (علت را بنویسید). مقدار قبلی در سابقه می‌ماند.</li>
+  <li>اگر شمارشی جا افتاده، از همین پنجره <b>اضافه</b> کنید.</li>
+ </ol>
+</div></div>
+
+<div class="step"><div class="num">۱۳</div><div class="card">
+ <h3>موجودی در یک تاریخ گذشته</h3>
+ <ol>
+  <li><span class="path">انبار ← موجودی</span>، روی کارت موجودی فهرست تاریخ را باز کنید.</li>
+  <li>مثلاً «پایان ۱۴۰۵/۰۹/۰۱» را انتخاب کنید. موجودی همهٔ اقلام در پایان همان روز نشان داده می‌شود. خروجی Excel هم دارد.</li>
+ </ol>
+</div></div>
+
+<div class="step"><div class="num">۱۴</div><div class="card">
+ <h3>ثبت اشتباه دیگر</h3>
+ <ul>
+  <li><b>فاکتور، حواله، پرتی:</b> از فهرست خودش «ابطال» یا «ویرایش» کنید. ثبت پاک نمی‌شود، باطل می‌شود و سابقه‌اش می‌ماند.</li>
+  <li><b>انبارگردانی بسته:</b> اول «بازگشایی»، بعد مداد کنار مقدار.</li>
+  <li><b>تغییر تاریخ گذشته</b> (مثلاً تاریخ اثر فرمول): بعد از آن <span class="btnl">بازمحاسبهٔ مغایرت‌ها</span> را بزنید.</li>
+ </ul>
+</div></div>
+</section>
+
+<!-- ============ 8 ============ -->
+<section id="routine">
+<h2>۸. روال روزانه، هفتگی، ماهانه</h2>
+<div class="card tbl">
+<table>
+ <thead><tr><th>کی</th><th>چه کاری</th><th>چه کسی</th></tr></thead>
+ <tbody>
+  <tr><td rowspan="5"><b>هر روز</b></td><td>فاکتور هر خرید، روز تحویل</td><td>تحویل‌گیرندهٔ خرید</td></tr>
+  <tr><td>حوالهٔ هر خروج از انبار</td><td>انباردار</td></tr>
+  <tr><td>پرتی، مصرف پرسنل، تست</td><td>سرپرست شیفت</td></tr>
+  <tr><td>شمارش نوشیدنی شب</td><td>سرپرست بار</td></tr>
+  <tr><td>شمارش امروز (فهرست کوتاه)</td><td>انباردار</td></tr>
+  <tr><td rowspan="4"><b>هر هفته</b></td><td>ورود فایل‌های فروش سپیدز هفته</td><td>مدیر یا حسابدار</td></tr>
+  <tr><td>تب «ایرادهای داده» را صفر کنید</td><td>مدیر</td></tr>
+  <tr><td>«نقطهٔ سفارش» را ببینید و سفارش بدهید</td><td>مدیر یا انباردار</td></tr>
+  <tr><td>میز کار ← روزهای ماه: روزهای ناقص را کامل کنید</td><td>مدیر</td></tr>
+  <tr><td rowspan="3"><b>هر ماه</b></td><td>انبارگردانی کامل با محل</td><td>مدیر با پرسنل</td></tr>
+  <tr><td>بررسی مغایرت‌ها و «الگوی مصرف»</td><td>مدیر</td></tr>
+  <tr><td>بررسی درصد بهای مواد در «گزارش‌ها ← خلاصهٔ مالک»</td><td>مالک</td></tr>
+ </tbody>
+</table>
+</div>
+</section>
+
+<!-- ============ 9 ============ -->
+<section id="faq">
+<h2>۹. اشتباه‌های رایج</h2>
+<details><summary>مغایرت یک قلم صدها کیلو است.</summary><p>تقریباً همیشه اشتباه واحد است: گرم یا میلی‌لیتر به‌جای کیلو یا لیتر. گردش قلم را باز کنید، شمارشی را که عدد عجیب دارد پیدا کنید و با مداد اصلاح کنید.</p></details>
+<details><summary>حوالهٔ دیشب را امروز صبح ثبت کردم.</summary><p>اگر «دیروز (دیشب)» را زده باشید، درست است. اگر «امروز» خورده، حواله را باطل کنید و دوباره با «دیروز (دیشب)» ثبت کنید.</p></details>
+<details><summary>با کارت تنخواه شیر خریدم و در تنخواه ثبت کردم.</summary><p>شیر کالای انبار است، پس در انبار ورود نخورده و کسری دیده می‌شود. هزینهٔ تنخواه را باطل کنید و همان خرید را با «فاکتور خرید» (فروشندهٔ متفرقه، پرداخت از کارت تنخواه) ثبت کنید.</p></details>
+<details><summary>همهٔ اقلام کسری دارند.</summary><p>فایل فروش سپیدز آن روزها را ببینید. اگر فروش وارد نشده یا ناقص است، برنامه مصرف واقعی را کسری حساب می‌کند.</p></details>
+<details><summary>یک قلم دو بار در فهرست هست (دو برند، یا یک غلط تایپی).</summary><p><span class="path">کالاها و مواد ← پاک‌سازی ← پیشنهاد ادغام</span>، یا هر دو را تیک بزنید و «ادغام» کنید. موجودی، رسپی و سابقه به قلم ماندنی منتقل می‌شود.</p></details>
+<details><summary>قیمت آخرین خرید یک قلم عجیب است.</summary><p>اندازهٔ بستهٔ قلم را در فرم قلم ببینید («هر بسته چقدر است؟»). اگر کادر «قیمت آخرین خرید با بستهٔ فاکتور» بالای کالاها و مواد هست، آن اصلاح را اجرا کنید.</p></details>
+<details><summary>نوشیدنی‌های یخچال را در انبارگردانی دوباره شمردم.</summary><p>در فرم شمارش «افزودن مانده شب یخچال‌ها» را بزنید و فقط نوشیدنی‌های داخل انبار را بشمارید، وگرنه دو بار حساب می‌شوند.</p></details>
+<details><summary>چیزی نیست ولی در شمارش آن را خالی گذاشتم.</summary><p>خالی یعنی «شمرده نشد» و برنامه موجودی قبلی را نگه می‌دارد. اگر نیست، <b>۰</b> بنویسید.</p></details>
+</section>
+
+<footer>
+ این راهنما با وضعیت پنل در ۱۴۰۵/۰۹/۱۱ نوشته شده است. فهرست کامل کارهای مالک در <span class="path">docs/PANEL_TODO.md</span> است.
+</footer>
+</div>
+
+<script>
+(function(){
+ var KEY='rayo-inv-guide-v1',st={};
+ try{st=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){st={}}
+ var boxes=[].slice.call(document.querySelectorAll('label.task input'));
+ function save(){try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}}
+ function upd(){
+  var n=0;boxes.forEach(function(b){var on=!!st[b.dataset.k];b.checked=on;b.closest('label').classList.toggle('done',on);if(on)n++});
+  document.getElementById('barFill').style.width=(boxes.length?n*100/boxes.length:0)+'%';
+  document.getElementById('barTxt').textContent=n.toLocaleString('fa-IR')+' از '+boxes.length.toLocaleString('fa-IR')+' کار انجام شد';
+ }
+ boxes.forEach(function(b){b.addEventListener('change',function(){st[b.dataset.k]=b.checked;save();upd()})});
+ document.getElementById('resetBtn').onclick=function(){if(confirm('همهٔ تیک‌ها پاک شود؟')){st={};save();upd()}};
+ var root=document.documentElement;
+ try{var t=localStorage.getItem(KEY+'-theme');if(t)root.dataset.theme=t}catch(e){}
+ document.getElementById('themeBtn').onclick=function(){
+  var dark=root.dataset.theme?root.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+  root.dataset.theme=dark?'light':'dark';try{localStorage.setItem(KEY+'-theme',root.dataset.theme)}catch(e){}
+ };
+ upd();
+})();
+</script>
+</body>
+</html>

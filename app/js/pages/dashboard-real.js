@@ -29,7 +29,7 @@ function months(){const k=String(R().inventory?.meta?.updatedAt||'')+'|'+String(
   const cash=rs.reduce((s,r)=>s+cashSales(r),0),itemSales=a?Z(a.salesAmount):0,src=cashDays>=days*0.8?'cash':itemSales>0?'items':cashDays?'cash':'',sales=src==='cash'?cash:src==='items'?itemSales:0;
   const purchases=A(inv.purchaseInvoices).filter(x=>PW.isFinal(x)&&monthOf(x.date)===k).reduce((s,x)=>s+PW.invoiceTotal(x),0);
   const [y,mo]=k.split('/').map(Number),staff=hr?A(hr.payments).filter(p=>p.salaryYear?Z(p.salaryYear)===y&&Z(p.salaryMonth)===mo:monthOf(p.date)===k).reduce((s,p)=>s+Z(p.amount),0)+A(hr.monthlySettlements).filter(x=>Z(x.year)===y&&Z(x.month)===mo).reduce((s,x)=>s+Z(x.total),0):null;
-  const tips=hr?A(hr.tipGroups).filter(g=>monthOf(g.receiveDate)===k).reduce((s,g)=>s+Z(g.totalAmount),0):null;
+  const tips=hr?(window.PayrollCore?.allTipGroups?window.PayrollCore.allTipGroups(hr):A(hr.tipGroups)).filter(g=>monthOf(g.receiveDate)===k).reduce((s,g)=>s+Z(g.totalAmount),0):null;
   return{k,label:E.monthLabel(k),days,cashDays,salesSource:src,sales,itemSales,cash,std:calStd(rg),waste:a?a.calTot.waste+a.calTot.staff:null,wasteOnly:a?a.calTot.waste:null,staffUse:a?a.calTot.staff:null,receipts:a?a.calTot.receipt:null,variance:a?a.tot.variance:null,coverage:a?a.coverage:0,counted:a?a.counted:0,noRecipeAmt:a?A(a.issues).filter(i=>i.type==='noRecipe').reduce((t,i)=>t+Z(i.amount),0):0,purchases,staff,tips,
    variance0:a&&a.coverage>0?a.tot.variance:null,open:a?a.tot.open:null,close:a?a.tot.close:null,matQ:a?matQ(a):null}});
  cache={key:k,months:out};return out}
@@ -65,9 +65,9 @@ const TONE={danger:'danger',warning:'warning',info:'info'};
    need = it must exist every working day (red when missing for yesterday); the others show what was entered */
 const DAILY=[
  {k:'cash',t:'گزارش صندوق',icon:'banknote',need:true,mod:'finance',key:'cash',go:'#/finance/cash',ready:()=>!!window.CashReal,open:d=>CashReal.form('',d),n:d=>reports().filter(r=>E.D(r.date)===d).length},
- {k:'sales',t:'فروش روز (فایل آیتم‌ها)',icon:'file-spreadsheet',need:true,mod:'inventory',key:'inventory',go:'#/inventory/sales',n:d=>{const i=E.CAL.i(d);return M().sales.filter(s=>s.a<=i&&s.b>=i).length}},
+ {k:'sales',t:'فروش روز (سپیدز و اسنپ)',icon:'file-spreadsheet',need:true,mod:'inventory',key:'inventory',go:'#/inventory/sales',ready:()=>!!window.InvEntry?.sales,open:d=>InvEntry.sales(d),n:d=>{const i=E.CAL.i(d);return M().sales.filter(s=>s.a<=i&&s.b>=i).length}},
  {k:'bev',t:'شمارش نوشیدنی',icon:'cup-soda',need:true,mod:'inventory',key:'inventory',go:'#/inventory/beverage',n:d=>A(R().inventory.beverageDailyControls).filter(r=>r.status!=='void'&&E.D(r.date)===d).length},
- {k:'tips',t:'انعام روز',icon:'hand-coins',mod:'people',key:'payroll',go:'#/people/tips',ready:()=>!!window.PeopleReal?.doc?.(),open:()=>PeopleEntry.tip(),n:d=>{const h=window.PeopleReal?.doc?.();return h?A(h.tipGroups).filter(g=>!/ابطال|void/.test(g.status||'')&&E.D(g.receiveDate)===d).length:null}},
+ {k:'tips',t:'انعام روز',icon:'hand-coins',mod:'people',key:'payroll',go:'#/people/tips',ready:()=>!!window.PeopleReal?.doc?.(),open:()=>PeopleEntry.tip(),n:d=>{const h=window.PeopleReal?.doc?.();return h?(window.PayrollCore?.allTipGroups?PayrollCore.allTipGroups(h):A(h.tipGroups)).filter(g=>!/ابطال|void/.test(g.status||'')&&E.D(g.receiveDate)===d).length:null}},
  {k:'inv',t:'فاکتور خرید',icon:'file-plus-2',mod:'finance',key:'purchase',go:'#/finance/docs',ready:()=>!!window.FinanceReal?.suppliers?.(),open:()=>PurchaseEntry.detailed(),n:d=>A(R().inventory.purchaseInvoices).filter(x=>x.status!=='void'&&E.D(x.date||x.invoiceDate)===d).length},
  {k:'rec',t:'ورود کالا بدون فاکتور',icon:'package-plus',mod:'inventory',key:'inventory',go:'#/inventory/receipt',open:()=>InvEntry.receipt(),n:d=>A(R().inventory.stockReceipts).filter(x=>x.status!=='void'&&E.D(x.date)===d).length},
  {k:'waste',t:'ضایعات و مصرف پرسنل',icon:'trash-2',mod:'inventory',key:'inventory',go:'#/inventory/waste',open:()=>InvEntry.event(),n:d=>[...A(R().inventory.wasteRecords),...A(R().inventory.consumptionRecords)].filter(x=>x.status!=='void'&&E.D(x.date)===d).length},
@@ -98,7 +98,7 @@ const daily=k=>DAILY.find(x=>x.k===k);
 const DAY=[
  {k:'cash',t:'گزارش صندوق',d:'cash',has:d=>reports().some(r=>E.D(r.date)===d)},
  {k:'sepidz',t:'فروش سپیدز (فایل)',d:'sales',none:1,has:d=>cover('SEPIDZ',d)},
- {k:'snapp',t:'فروش اسنپ (فایل)',d:'sales',none:1,has:d=>cover('SNAPP',d)},
+ {k:'snapp',t:'فروش اسنپ',d:'sales',none:1,has:d=>cover('SNAPP',d)},
  {k:'bev',t:'شمارش نوشیدنی',d:'bev',none:1,when:()=>A(R().inventory.settings?.beverageControl?.itemIds).length>0,has:d=>A(R().inventory.beverageDailyControls).some(r=>r.status!=='void'&&E.D(r.date)===d)},
  {k:'waste',t:'ضایعات و مصرف پرسنل',d:'waste',none:1,has:d=>[...A(R().inventory.wasteRecords),...A(R().inventory.consumptionRecords)].some(x=>x.status!=='void'&&E.D(x.date)===d)},
  {k:'inv',t:'فاکتور خرید',d:'inv',none:1,has:d=>A(R().inventory.purchaseInvoices).some(x=>x.status!=='void'&&E.D(x.date||x.invoiceDate)===d)}];
@@ -149,14 +149,39 @@ function dayModal(d){const s=dayStatus(d),c=s.c,mark=new Set(A(c?.none)),may=k=>
    P.$('#dcSave',m).onclick=e=>{const none=P.$$('[data-none]',m).filter(i=>i.checked&&may(i.dataset.none)).map(i=>i.dataset.none);
     window.InvEntry.run(e.currentTarget,{action:'DAY_CHECK_SAVED',details:{date:d},ioOpts:{recalc:false},mutate:(doc,cx)=>window.InvWrite.saveDayCheck(doc,cx,{date:d,closed:P.$('#dcClosed',m).checked,none,note:P.$('#dcNote',m).value}),done:()=>`وضعیت ${fa(d)} ذخیره شد`})}}})}
 
+/* ---------- day summary (BL-114): the night view of one day for the manager ----------
+   From the day's cash reports (amounts in rial ÷10): sales without VAT (cashSales, Snapp included), Snapp sales and
+   receipts, cash variance (finalVariance; negative = shortage), average receipt — in-house = (sales − Snapp) ÷ «تعداد کل
+   فیش», Snapp = Snapp ÷ Snapp receipts. Beverage shortage of the day (E.beverageDaily + ReportCore.bevShort): units and
+   value at purchase price, daily and overnight, the beverages with shortage. null = not recorded. */
+function daySummary(d){const rs=reports().filter(r=>E.D(r.date)===d),has=rs.length>0,sum=f=>rs.reduce((s,r)=>s+f(r),0);
+ const sale=has?sum(cashSales):null,snapp=has?sum(r=>Z(r.snappAmount))/10:null,snappN=sum(r=>Z(r.snappReceiptCount)),recN=sum(r=>Z(r.receiptCount)),vr=has?sum(r=>Z(r.finalVariance))/10:null;
+ const inHouse=has?sale-snapp:null,avg=has&&recN>0?inHouse/recN:null,avgSnapp=has&&snappN>0?snapp/snappN:null;
+ let bev=null;try{const C=RCx(),days=E.beverageDaily(M());if(C&&days.some(x=>x.date===d)){const s=C.bevShort(days,d,d);bev={...s,items:C.bevItems(days,d,d)}}}catch(_){}
+ return{d,has,reports:rs.length,sale,snapp,snappN,inHouse,recN,avg,avgSnapp,variance:vr,bev}}
+function daySummaryHtml(s){const tm=v=>P.mt(Math.round(v)),U=P.U(),na='<span class="muted">ثبت نشده</span>';
+ const mini=(l,v,f,cls='')=>`<div class="mini"><small>${l}</small><b class="${cls}">${v}</b>${f?`<small>${f}</small>`:''}</div>`;
+ const vr=s.variance,b=s.bev;
+ return`<div class="minis">${mini('فروش روز (بدون مالیات)',s.has?tm(s.sale)+' '+U:na,s.has?`سالن و حضوری ${tm(s.inHouse)}`:'گزارش صندوق ثبت نشده')}
+  ${mini('فروش اسنپ',s.has?tm(s.snapp)+' '+U:na,s.has?`${fa(s.snappN)} فیش`:'')}
+  ${mini('کسری صندوق',!s.has?na:Math.abs(vr)<1?'ندارد':(vr<0?'کسری ':'اضافه ')+tm(Math.abs(vr))+' '+U,'',s.has&&vr<=-1?'down':s.has&&vr>=1?'up':'')}
+  ${mini('میانگین فیش',s.avg!==null?tm(s.avg)+' '+U:s.has?'<span class="muted">تعداد فیش ثبت نشده</span>':na,s.has?`${fa(s.recN)} فیش${s.avgSnapp!==null?` · اسنپ ${tm(s.avgSnapp)}`:''}`:'')}
+  ${mini('کسری نوشیدنی',!b?na:b.units?`${fa(Math.round(b.units))} عدد`:'ندارد',b&&b.units?`${tm(b.value)} ${U} · روز ${fa(Math.round(b.daily))} · شب ${fa(Math.round(b.overnight))}${b.unpriced?` · ${fa(b.unpriced)} بی‌قیمت`:''}`:'',b&&b.units>0?'down':'')}</div>
+ ${b&&b.items.length?`<div class="side-list" style="margin-top:6px">${b.items.slice(0,8).map(x=>`<div class="row" style="justify-content:space-between;padding:3px 0"><span>${esc(x.name||x.id)}</span><span class="muted">${fa(Math.round(x.units))} عدد · <b>${tm(x.value)}</b></span></div>`).join('')}</div>`:''}`}
+let sumDay='';
+function daySummaryCard(){const t=E.CAL.today,y=yesterday(),d0=sumDay||(reports().some(r=>E.D(r.date)===t)?t:y),opts=[0,1,2,3,4,5,6].map(n=>E.CAL.k(E.CAL.i(t)-n));
+ return P.card({title:'خلاصهٔ روز',sub:'فروش، اسنپ، صندوق، میانگین فیش و کسری نوشیدنی',actions:`<select class="select" id="hmSumDay" style="width:auto">${opts.map(d=>`<option value="${d}" ${d===d0?'selected':''}>${WD[wdOf(d)]} ${fa(d)}</option>`).join('')}</select>`,body:daySummaryHtml(daySummary(d0))})}
+
 /* ---------- nightly report for the owner ---------- */
 function nightText(d){const sum=rs=>rs.reduce((s,r)=>s+cashSales(r),0),rs=reports().filter(r=>E.D(r.date)===d),sale=sum(rs),w=WD[wdOf(d)];
  const prev=[1,2,3,4].map(n=>sum(reports().filter(r=>E.D(r.date)===E.CAL.k(E.CAL.i(d)-7*n)))).filter(v=>v>0),avg=prev.length?prev.reduce((a,b)=>a+b,0)/prev.length:null;
  const vr=rs.reduce((s,r)=>s+Z(r.finalVariance),0)/10;let waste=null;try{const a=E.analyze(M(),d,d);waste=a.calTot.waste+a.calTot.staff}catch(_){}
- const st=dayStatus(d,checks(),DAY.filter(x=>!x.when||x.when())),al=tasks().find(t=>t.tone==='danger')||tasks().find(t=>t.tone==='warning');const tm=v=>P.mt(Math.round(v))+' '+P.U();
+ const ds=daySummary(d),st=dayStatus(d,checks(),DAY.filter(x=>!x.when||x.when())),al=tasks().find(t=>t.tone==='danger')||tasks().find(t=>t.tone==='warning');const tm=v=>P.mt(Math.round(v))+' '+P.U();
  return[`گزارش شب رایو — ${w} ${d}`,
   `۱. فروش: ${rs.length?tm(sale)+(avg?` (${sale>=avg?'+':'−'}${P.fa(Math.abs(Math.round((sale/avg-1)*100)))}٪ نسبت به میانگین ${P.fa(prev.length)} ${w} قبل)`:''):'گزارش صندوق ثبت نشده'}`,
   `۲. مغایرت صندوق: ${rs.length?(Math.abs(vr)<1?'ندارد':(vr<0?'کسری ':'اضافه ')+tm(Math.abs(vr))):'—'}`,
+  `   اسنپ: ${ds.has?tm(ds.snapp)+` (${P.fa(ds.snappN)} فیش)`:'—'} · میانگین فیش: ${ds.avg!==null?tm(ds.avg):'—'}`,
+  `   کسری نوشیدنی: ${!ds.bev?'ثبت نشده':ds.bev.units?`${P.fa(Math.round(ds.bev.units))} عدد — ${tm(ds.bev.value)}`:'ندارد'}`,
   `۳. ضایعات و مصرف پرسنل: ${waste===null?'—':waste?tm(waste):'ثبت نشده'}`,
   `۴. ثبت‌های روز: ${st.closed?'تعطیل':st.miss.length?'کم دارد — '+st.miss.map(m=>m.x.t).join('، '):'کامل'}`,
   `۵. هشدار: ${al?al.text:'هشدار مهمی نیست'}`].map(P.fa).join('\n')}
@@ -204,9 +229,9 @@ function homeReal(){if(!window.PeopleReal?.doc?.()&&!window.PeopleReal?.state?.e
     ${P.kpi({label:'بدهی به تأمین‌کنندگان',icon:'wallet',value:sd.n?P.mShort(sd.debt):'—',unit:sd.n?P.U():'',foot:`${trust(noPay?'r':'g',noPay?'هیچ پرداختی به تأمین‌کننده ثبت نشده؛ بدهی واقعی کمتر است':'')} ${noPay?'پرداختی ثبت نشده':`${fa(sd.n)} طرف حساب`}`})}</div>`}
   card=P.card({title:'کارنامهٔ ماه‌ها',sub:'کدام حلقهٔ زنجیرهٔ داده در هر ماه کامل است؛ تا همه سبز نشده‌اند، درصد بهای مواد و مغایرت تخمینی‌اند',flush:1,actions:'<a class="btn btn-ghost btn-sm" href="#/reports/monthly">ماه به ماه</a>',body:monthCard(months().slice(-3))})}
  return`<div id="hmRoot"><div class="page-head"><div><div class="crumbs">${P.ic('layout-dashboard')}${roleTitle()}</div><h1>${WD[wdOf(today)]} ${fa(today)}</h1><p>${full?'کارهای امروز، سلامت کسب‌وکار و کامل بودن روزها':'کارهای امروز و روزهای ناقص بخش‌های شما'}</p></div><div class="actions">${full?`<button class="btn" id="hmNight">${P.ic('moon')}گزارش شب</button>`:''}</div></div>
- ${srcLine()}${health}<div class="grid grid-2 mt">${todo}${calendar()}</div>${(()=>{const b=bevHome(),c=cashHome();return b||c?`<div class="grid grid-2 mt">${c}${b}</div>`:''})()}${shortcuts?`<div class="mt">${shortcuts}</div>`:''}${card?`<div class="mt">${card}</div>`:''}</div>`}
+ ${srcLine()}${health}${full?`<div class="mt" id="hmSum">${daySummaryCard()}</div>`:''}<div class="grid grid-2 mt">${todo}${calendar()}</div>${(()=>{const b=bevHome(),c=cashHome();return b||c?`<div class="grid grid-2 mt">${c}${b}</div>`:''})()}${shortcuts?`<div class="mt">${shortcuts}</div>`:''}${card?`<div class="mt">${card}</div>`:''}</div>`}
 function homeMount(){const v=document.getElementById('hmRoot');if(!v)return;bevHomeMount();const all=P.$('#hmAll',v);if(all)all.onclick=()=>{showAll=!showAll;P.render()};
- const nb=P.$('#hmNight',v);if(nb)nb.onclick=nightModal;const cm=P.$('#hmCalM',v);if(cm)cm.onchange=()=>{calMonth=cm.value;P.render()};
+ const nb=P.$('#hmNight',v);if(nb)nb.onclick=nightModal;const sd=P.$('#hmSumDay',v);if(sd)sd.onchange=()=>{sumDay=sd.value;P.$('#hmSum',v).innerHTML=daySummaryCard();homeMount()};const cm=P.$('#hmCalM',v);if(cm)cm.onchange=()=>{calMonth=cm.value;P.render()};
  v.onclick=e=>{const day=e.target.closest('[data-day]');if(day){e.preventDefault();dayModal(day.dataset.day);return}
   const b=e.target.closest('[data-daily]');if(b){const x=daily(b.dataset.daily);P.openLive({go:x.go,ready:x.ready,open:x.open?()=>x.open(E.CAL.today):null})}}}
 
@@ -228,5 +253,5 @@ function overviewReal(){const ms=months(),done=ms.filter(m=>E.CAL.i(E.monthRange
 /* ---------- wiring ---------- */
 const home=P.mods.home;if(home){const r0=home.render,m0=home.mount;home.render=r=>IC.ready()&&P.role().id!=='staff'?homeReal(r):r0.call(home,r);home.mount=(root,r)=>{if(IC.ready()&&P.role().id!=="staff"){homeMount(root,r)}else m0&&m0.call(home,root,r)};const b0=home.badge;home.badge=()=>IC.ready()?!homeFull()?0:tasks().filter(t=>t.tone==='danger').length:(b0?b0():0)}
 const rep=P.mods.reports;for(const [id,v] of Object.entries({overview:{render:overviewReal},monthly:{render:monthlyReal,mount:monthlyMount}})){const t=rep?.tabs?.find(x=>x.id===id);if(!t)continue;const r0=t.render,m0=t.mount;t.render=r=>IC.ready()?v.render(r):P.note(`این صفحه <b>دادهٔ نمونه</b> است. برای دیدن دادهٔ واقعی، در «انبار ← داشبورد کنترل» به داده وصل شوید. <a href="#/inventory/control">اتصال</a>`,'database')+r0(r);t.mount=(root,r)=>{if(IC.ready()){v.mount&&v.mount(root,r)}else m0&&m0(root,r)}}
-window.DashboardReal={months,tasks,supplierDebt,monthTrust,dayStatus,nightText,trust};
+window.DashboardReal={daySummary,months,tasks,supplierDebt,monthTrust,dayStatus,nightText,trust};
 })();
