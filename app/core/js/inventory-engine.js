@@ -6,8 +6,10 @@
    ========================================================= */
 (function(){
 'use strict';
-// API origin: the live RayoData service; a local test server may set window.RAYO_TEMPLATE_API before this file loads
-const API_ROOT=`${String(window.RAYO_TEMPLATE_API||'https://chat.yekzan.com').replace(/\/+$/,'')}/api/v1.0/RayoData/`,API=API_ROOT+'Load?module=';
+// API origin: the live Rayo data service (path «rayonew» since 1405/09/14; was «RayoData»). Every Load, Save, Query,
+// Mutate and backup call is built on API_ROOT. A local test server may set window.RAYO_TEMPLATE_API before this file loads.
+const API_PATH='/api/v1.0/rayonew/';
+const API_ROOT=`${String(window.RAYO_TEMPLATE_API||'https://chat.yekzan.com').replace(/\/+$/,'')}${API_PATH}`,API=API_ROOT+'Load?module=';
 const A=x=>Array.isArray(x)?x:[];
 const S=x=>String(x??'').trim();
 const N=v=>{const n=Number(String(v??'').replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٬,]/g,''));return Number.isFinite(n)?n:0};

@@ -1,9 +1,11 @@
 // Downloads a READ-ONLY copy of every RayoData module into .local-data/ for the dev server and browser tests.
 // Only GET Load requests; nothing is written to the server. .local-data/ is git-ignored: it holds live data
 // (staff details, passwords, bank data) and must never be committed or shared.
-//   node tools/fetch-live-data.cjs            (API root from RAYO_API or the app default)
+//   node tools/fetch-live-data.cjs            (API root from RAYO_API or the app default; path «rayonew»)
+//   RAYO_API_PATH=RayoData npm run fetch-data (the old path, e.g. before the data is moved to «rayonew»)
+// A module the server does not return keeps its old local file.
 const fs=require('fs'),path=require('path');
-const API=(process.env.RAYO_API||'https://chat.yekzan.com').replace(/\/+$/,'')+'/api/v1.0/RayoData/';
+const API=(process.env.RAYO_API||'https://chat.yekzan.com').replace(/\/+$/,'')+'/api/v1.0/'+(process.env.RAYO_API_PATH||'rayonew')+'/';
 const MODULES=['inventory','pricing','cashreport','personnel','suppliers','assets','finance','attendance','survey','errorlog','sepidsaudit'];
 const dir=path.resolve(__dirname,'..','.local-data');fs.mkdirSync(dir,{recursive:true});
 const unwrap=o=>o&&typeof o==='object'&&!Array.isArray(o)&&o.data&&typeof o.data==='object'&&!o.meta?o.data:o;

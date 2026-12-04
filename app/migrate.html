@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CAROS — انتقال داده به آدرس تازه</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300..800&display=swap">
+<link rel="stylesheet" href="core/css/theme.css">
+<style>
+body{padding:24px;max-width:1100px;margin:0 auto}
+.mg-row td,.mg-row th{vertical-align:middle}
+.mg-addr{direction:ltr;text-align:left;font-family:monospace;font-size:12px}
+.mg-log{direction:rtl;white-space:pre-wrap;font-size:13px;line-height:1.9}
+.mg-hide{display:none}
+</style>
+</head>
+<body>
+<!-- BL-127: one-off tool that copies chosen modules from the old API path (RayoData) to the new one (rayonew).
+     Standalone page: the main panel cannot open while the new path is empty. It never writes to the old path. -->
+<div class="page-head"><div><h1>انتقال داده به آدرس تازهٔ سرور</h1>
+<div class="muted">از <span class="mg-addr" id="mgOldAddr"></span> به <span class="mg-addr" id="mgNewAddr"></span>. آدرس قدیم فقط خوانده می‌شود و هرگز در آن نوشته نمی‌شود.</div></div></div>
+
+<div class="card" id="mgLogin"><div class="card-body stack">
+ <div class="alert alert-info">فقط مالک یا کاربری که «دسترسی کامل» دارد می‌تواند داده را منتقل کند.</div>
+ <div class="grid grid-3">
+  <label class="field">نام کاربری<input class="input" id="mgUser" autocomplete="username"></label>
+  <label class="field">رمز<input class="input" id="mgPass" type="password" autocomplete="current-password"></label>
+  <div class="field" style="align-self:end"><button class="btn btn-primary" id="mgSignIn">ورود</button></div>
+ </div>
+ <div class="muted" id="mgLoginMsg"></div>
+</div></div>
+
+<div class="mg-hide" id="mgMain">
+ <div class="alert alert-warning">مراحل: ۱) «بررسی دو آدرس» ۲) ماژول‌ها را انتخاب کنید ۳) «دانلود پشتیبان» ۴) «انتقال». هر ماژول جدا منتقل می‌شود و بعد از ذخیره دوباره خوانده و با مبدأ مقایسه می‌شود. می‌توانید بعداً همین صفحه را برای یک ماژول دوباره اجرا کنید.</div>
+ <div class="toolbar" style="margin:12px 0;gap:8px;display:flex;flex-wrap:wrap">
+  <button class="btn btn-secondary" id="mgCheck">۱. بررسی دو آدرس</button>
+  <button class="btn btn-secondary" id="mgBackup" disabled>۳. دانلود پشتیبان</button>
+  <button class="btn btn-primary" id="mgRun" disabled>۴. انتقال ماژول‌های انتخاب‌شده</button>
+  <span class="muted" id="mgUserChip"></span>
+ </div>
+ <div class="card"><div class="table-wrap"><table class="table" id="mgTable">
+  <thead><tr><th style="width:40px"></th><th>ماژول</th><th>آدرس قدیم</th><th>آدرس تازه</th><th>نتیجه</th></tr></thead>
+  <tbody><tr><td colspan="5" class="muted">هنوز بررسی نشده است.</td></tr></tbody>
+ </table></div></div>
+ <div class="card mt" style="margin-top:12px"><div class="card-head"><b>گزارش</b></div><div class="card-body"><div class="mg-log" id="mgLog"></div></div></div>
+</div>
+
+<script src="core/js/inventory-engine.js"></script>
+<script src="core/js/admin-access.js"></script>
+<script src="js/migrate.js"></script>
+</body>
+</html>
