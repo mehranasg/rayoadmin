@@ -1,4 +1,4 @@
-// QA: BL-110 — cheques given to suppliers (PurchaseWrite cheque on a supplier payment, clear / return / undo; the bank
+// QA: BL-118 — cheques given to suppliers (PurchaseWrite cheque on a supplier payment, clear / return / undo; the bank
 // account pays on the cleared date; pending cheques in FinanceWrite.dueList), synthetic data only.
 // Run: node qa_template_supplier_cheques.js
 'use strict';

@@ -230,7 +230,7 @@ function voidInvoice(inv,ctx,{id,reason}){reason=S(reason);if(!reason)throw Erro
 /* ---------- supplier payment (js/14 savePayment, void as js/32 opsDeletePayment) ----------
    Settles a debt (or records a refund «وصول طلب قبلی»); it creates no new expense or income. An invoice is optional
    (general settlement / opening balance); a refund is never tied to a purchase invoice. */
-/* ---------- cheques given to suppliers (BL-110) ----------
+/* ---------- cheques given to suppliers (BL-118) ----------
    A supplier payment with method «چک» is a cheque: chequeNumber, chequeBank, chequeIssueDate (= the payment date: the
    supplier's debt goes down that day), chequeDueDate, chequeStatus pending | cleared | returned, chequeClearedDate.
    The bank account pays it only when it clears (FinanceWrite.accountMovesRaw: on chequeClearedDate; nothing while

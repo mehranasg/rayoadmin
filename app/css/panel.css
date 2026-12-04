@@ -390,6 +390,10 @@ button.dc{cursor:pointer}button.dc:hover{border-color:var(--accent)}
 .dc-bad{background:color-mix(in srgb,var(--danger) 14%,var(--surface));border-color:color-mix(in srgb,var(--danger) 45%,var(--border))}
 .dc-closed{background:var(--surface-2)}
 .dc-today{border-color:var(--accent);border-width:2px}
+/* manager review of a day: a corner mark (green reviewed, amber follow-up) */
+.dc{position:relative}.dc-rv{position:absolute;top:3px;inset-inline-start:3px;width:7px;height:7px;border-radius:50%}
+.dc-rv-ok{background:var(--success)}.dc-rv-followup{background:var(--warning)}
+.bev-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.bev-chips .chip{font-size:12px}
 .trust{display:inline-flex;vertical-align:middle;cursor:help}
 .trust-cell{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;white-space:nowrap}
 .trust-cell.trust-g{background:color-mix(in srgb,var(--success) 14%,transparent)}

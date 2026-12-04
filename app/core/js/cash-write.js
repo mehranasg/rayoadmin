@@ -56,11 +56,13 @@ function variance(r={}){
  const stored=Number(r.finalVariance),hasStored=Number.isFinite(stored)&&r.finalVariance!==''&&r.finalVariance!=null;
  return{valid:true,formulaVersion:'cash-variance-v2',currency:'ریال',posTotal,cardToCard:v.cardToCard,cash:v.cash,actualReceived,netReceivable:v.netReceivable,tipsTotal,tipsInThisCashbox,expectedCashbox,initialVariance,adjustmentsTotal,finalVariance,status:initialVariance>0?'اضافه صندوق':initialVariance<0?'کسری صندوق':'تراز',finalStatus:finalVariance>0?'اضافه صندوق':finalVariance<0?'کسری صندوق':'تراز',storedVariance:hasStored?stored:null,historicalDifference:hasStored&&stored!==finalVariance?finalVariance-stored:0};
 }
-// Sepidz «خالص دریافتی» includes VAT: sales without VAT = net − tax + debtor − delivery fee; total = that + Snapp
+// Sepidz «خالص دریافتی» includes VAT. Owner decision 2026-12-04: VAT is not paid now, so it stays in sales — sales =
+// net + debtor − delivery fee (VAT included); total = that + Snapp. taxAmount is kept as information only. The hall /
+// subscriber amounts are entered without VAT, so the statistical check compares them with the sales minus VAT.
 function sales(r={}){
  const net=N(r.netReceivable),taxAmount=N(r.taxAmount),debtorAmount=N(r.debtorAmount),fee=N(r.deliveryFeeAmount),hall=N(r.hallAmount),subscriber=N(r.subscriberAmount),snapp=N(r.snappAmount);
- const salesNet=net-taxAmount+debtorAmount-fee,statAmountTotal=hall+subscriber;
- return{salesFormulaVersion:'sepidz-net-v2',taxAmount,debtorAmount,salesNet,totalSales:salesNet+snapp,statAmountTotal,statAmountDiff:salesNet-statAmountTotal};
+ const salesNet=net+debtorAmount-fee,salesExVat=salesNet-taxAmount,statAmountTotal=hall+subscriber;
+ return{salesFormulaVersion:'sepidz-gross-v3',taxAmount,debtorAmount,salesNet,salesExVat,totalSales:salesNet+snapp,statAmountTotal,statAmountDiff:salesExVat-statAmountTotal};
 }
 function calc(r={}){
  const v=variance(r);if(!v.valid)return{valid:false,errors:v.errors};

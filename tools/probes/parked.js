@@ -5,9 +5,9 @@ window.__errs=[];window.addEventListener('error',e=>__errs.push(String(e.message
 const shot=async n=>{window.__shotReq=n;for(let i=0;i<60&&window.__shotDone!==n;i++)await wait(200)};
 try{for(let i=0;i<120&&!InvControl.ready();i++)await wait(500);const raw=InvControl.state.raw;
  location.hash='#/inventory/settings';await wait(2500);out.settings={groups:$$('[data-glv]').length,defaultOpt:$('[data-lv] option')?.innerText};
- location.hash='#/inventory/count';await wait(2500);const before=$$('.kpi').find(k=>/مغایرت خالص/.test(k.innerText))?.innerText.replace(/\s+/g,' ');
+ location.hash='#/inventory/count';await wait(2500);$('[data-crd]')?.click();await wait(900);const before=$$('.kpi').find(k=>/مغایرت خالص/.test(k.innerText))?.innerText.replace(/\s+/g,' ');
  // park one group in memory only and look again
- const cat=raw.pricing.ingredients.find(i=>i.category)?.category;raw.inventory.settings.groupControlLevels={[cat]:'PARKED'};InvControl.attach({...raw});await wait(800);location.hash='#/inventory/stock';await wait(800);location.hash='#/inventory/count';await wait(2500);
+ const cat=raw.pricing.ingredients.find(i=>i.category)?.category;raw.inventory.settings.groupControlLevels={[cat]:'PARKED'};InvControl.attach({...raw});await wait(800);location.hash='#/inventory/stock';await wait(800);location.hash='#/inventory/count';await wait(2500);$('[data-crd]')?.click();await wait(900);
  out.count={group:cat,before,after:$$('.kpi').find(k=>/مغایرت خالص/.test(k.innerText))?.innerText.replace(/\s+/g,' '),filter:$$('#crFilter [data-f]').map(b=>b.innerText.trim())};
  const pb=$$('#crFilter [data-f]').find(b=>b.dataset.f==='parked');if(pb){pb.click();await wait(800);out.count.parkedRows=$$('#crDetail tbody tr').length}await shot('parked-count');
  location.hash='#/inventory/cycle';await wait(3000);out.cycle={btn:$('#cyPark')?.innerText};if($('#cyPark')){$('#cyPark').click();await wait(800);out.cycle.rows=$$('#pnModal tbody tr').length;out.cycle.sample=$$('#pnModal tbody tr').slice(0,3).map(r=>r.innerText.replace(/s+/g,' '));await shot('park-suggest');$$('#pnModal button').find(b=>/انصراف/.test(b.innerText))?.click();await wait(300)}

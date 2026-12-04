@@ -357,6 +357,17 @@ function saveDayCheck(doc,ctx,{date,closed,none,note}){date=D(date);if(!validDat
  const prev=row?{closed:!!row.closed,none:A(row.none).slice().sort(),note:S(row.note)}:{closed:false,none:[],note:''};if(JSON.stringify(prev)===JSON.stringify(next))throw Error('تغییری داده نشده است');
  if(!row){row={id:`DAY-${date.split("/").join("")}`,date,history:[]};doc.dayChecks.push(row)}else row.history=[...A(row.history),{...prev,by:row.by,at:row.at}];
  Object.assign(row,next,{by:ctx.actor,at:ctx.at});ctx.auditExtra={entityId:row.id,before:prev,after:next};return row}
+/* manager review of a day (owner request 1405/09/13): on the same dayChecks row, review {status ok|followup, bev (result
+   of the day's beverage shortage), note, by, at}; a change keeps the previous review in reviewHistory. Changes no number. */
+const DAY_REVIEW={ok:'بررسی و تأیید شد',followup:'نیاز به پیگیری'};
+const DAY_BEV={none:'مغایرت ندارد',error:'خطای شمارش یا ثبت (اصلاح شد)',staff:'کسری به حساب پرسنل',accepted:'کسری پذیرفته شد',unknown:'علت نامشخص'};
+function saveDayReview(doc,ctx,{date,status,bev,note}){date=D(date);if(!validDate(date))throw Error('تاریخ معتبر نیست');if(date>E().CAL.today)throw Error('روز آینده را نمی‌توان بررسی کرد');
+ status=S(status);bev=S(bev);note=S(note);if(!DAY_REVIEW[status])throw Error('نتیجهٔ بررسی را انتخاب کنید');if(bev&&!DAY_BEV[bev])throw Error('نتیجهٔ مغایرت نوشیدنی معتبر نیست');
+ if(status==='followup'&&!note)throw Error('برای «نیاز به پیگیری» توضیح لازم است');if((bev==='unknown'||bev==='staff')&&!note)throw Error('برای این نتیجهٔ نوشیدنی توضیح لازم است');
+ doc.dayChecks=A(doc.dayChecks);let row=doc.dayChecks.find(x=>x.date===date);const prev=row?.review||null,next={status,bev,note};
+ if(prev&&JSON.stringify({status:prev.status,bev:S(prev.bev),note:S(prev.note)})===JSON.stringify(next))throw Error('تغییری داده نشده است');
+ if(!row){row={id:`DAY-${date.split("/").join("")}`,date,closed:false,none:[],note:'',history:[]};doc.dayChecks.push(row)}
+ if(prev)row.reviewHistory=[...A(row.reviewHistory),prev];row.review={...next,by:ctx.actor,at:ctx.at};ctx.auditExtra={entityId:row.id,before:prev,after:next};return row}
 
 /* ---------- setup tools (BL-011, same records as js/32 so either panel can roll the other back) ----------
    Explicit owner operations with preview, a downloaded backup, a reason and a confirmation; nothing is deleted.
@@ -573,6 +584,6 @@ function changeBaseUnitStock(doc,ctx,{id,from,to,k,oldLabels,changeId}){k=Number
  for(const t of A(doc.trackedIngredients)){if(t.ingredientId!==id)continue;mul(t,['initialStock','reorderPoint','targetStock']);c.tracked++}
  doc.unitChanges.push({id:changeId,ingredientId:id,from,to,k,at:ctx.at,by:ctx.actor,counts:c});ctx.auditExtra={entityId:id,from,to,k,changeId,counts:c};return{skipped:false,counts:c}}
 
-window.InvWrite={issuedOn,syncBevInflow,closedStore,closedStoreIds,saveClosedStore,addIssues,voidIssue,changeBaseUnitStock,ownLevel,editOpeningLine,startFreshPlan,startFresh,startFreshPrices,startFreshRollbackPlan,rollbackStartFresh,rollbackStartFreshPrices,resetCountsPlan,resetCounts,rollbackResetCounts,lastSetupOp:lastOp,COUNT_PLACES,countPlaces,saveCountPlaces,mergeStock,stdUnits,CYCLE_DEF,cycleSettings,saveCycleSettings,abcClasses,lastCountDates,cycleDue,suggestReorder,saveDayCheck,DAY_NONE_KEYS,useUnitOf,countUnitOf,smallestUnit,toBase,REVIEW_LABELS,hasVariance,countLinesOf,countMetrics,reviewOf,reviewCountLine,lastClosure,closeCount,reopenCount,removeZeroCountLines,removeCountLine,LEVELS,levelOf,saveControlLevels,saveFryerSettings,saveReorderPoints,EVENT_LABELS,AUTH_TYPES,SHIFTS,state,canonical,content,uid,unitsOf,unitName,stockItem,trackedItems,purchaseUnitsOf,mainLocation,closedPeriod,oilSettings,countInfo,receiptWarnings,receiptLines,
+window.InvWrite={saveDayReview,DAY_REVIEW,DAY_BEV,issuedOn,syncBevInflow,closedStore,closedStoreIds,saveClosedStore,addIssues,voidIssue,changeBaseUnitStock,ownLevel,editOpeningLine,startFreshPlan,startFresh,startFreshPrices,startFreshRollbackPlan,rollbackStartFresh,rollbackStartFreshPrices,resetCountsPlan,resetCounts,rollbackResetCounts,lastSetupOp:lastOp,COUNT_PLACES,countPlaces,saveCountPlaces,mergeStock,stdUnits,CYCLE_DEF,cycleSettings,saveCycleSettings,abcClasses,lastCountDates,cycleDue,suggestReorder,saveDayCheck,DAY_NONE_KEYS,useUnitOf,countUnitOf,smallestUnit,toBase,REVIEW_LABELS,hasVariance,countLinesOf,countMetrics,reviewOf,reviewCountLine,lastClosure,closeCount,reopenCount,removeZeroCountLines,removeCountLine,LEVELS,levelOf,saveControlLevels,saveFryerSettings,saveReorderPoints,EVENT_LABELS,AUTH_TYPES,SHIFTS,state,canonical,content,uid,unitsOf,unitName,stockItem,trackedItems,purchaseUnitsOf,mainLocation,closedPeriod,oilSettings,countInfo,receiptWarnings,receiptLines,
  addReceipts,voidReceipt,editReceipt,addEvent,voidEvent,editEvent,voidCountDate,addOilChange,addCount,findEvent,edit,affectedFrom,recalcCounts,zeroFillPlan,zeroFill,lastZeroFill,zeroFillRollbackPlan,zeroFillRollback,saveBeverageItems,paymentOptions,savePaymentOptions};
 })();

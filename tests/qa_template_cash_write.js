@@ -11,7 +11,7 @@ const cfg=fs.readFileSync(path.join(__dirname,'../legacy/js/config.js'),'utf8'),
 const ctxv=vm.createContext({});vm.runInContext(cut('function cashAmount(','window.RayoCashVariance=')+';this.v=cashVariance;this.s=cashSales;',ctxv);
 const samples=[{netReceivable:3468466500,tipValet:1000000,tipHall:6195000,pos1:138030000,pos2:1385129000,pos3:1745822500,pos4:15125000,cardToCard:195680000,cash:0,otherTransactions:[{amount:67000000,sign:-1}],taxAmount:312129500,debtorAmount:1000,deliveryFeeAmount:5000,snappAmount:7000,hallAmount:5,subscriberAmount:6},
  {netReceivable:'۱۲۰٬۰۰۰',pos1:'100000',cash:'25000',tipHall:5000,tipsOutsideCashbox:true},{netReceivable:'abc'}];
-for(const [i,r] of samples.entries()){const a=JSON.stringify(C.variance(r)),b=JSON.stringify(ctxv.v(r));ok(a===b,'variance equals config.js #'+i);ok(JSON.stringify(C.sales(r))===JSON.stringify(ctxv.s(r)),'sales equals config.js #'+i)}
+for(const [i,r] of samples.entries()){const a=JSON.stringify(C.variance(r)),b=JSON.stringify(ctxv.v(r));ok(a===b,'variance equals config.js #'+i);const n=C.sales(r),o=ctxv.s(r),tax=Number(r.taxAmount)||0;ok(n.salesNet===o.salesNet+tax&&n.totalSales===o.totalSales+tax&&n.salesExVat===o.salesNet&&n.statAmountDiff===o.statAmountDiff&&n.salesFormulaVersion==='sepidz-gross-v3','sales = config.js sales + VAT (owner decision 2026-12-04: VAT stays in sales) #'+i)}
 // types equal config.js RayoCashTypes.base
 const base=vm.runInNewContext('('+cfg.slice(cfg.indexOf('base:[',cfg.indexOf('window.RayoCashTypes='))+5,cfg.indexOf('],',cfg.indexOf('window.RayoCashTypes='))+1)+')');
 ok(JSON.stringify(base)===JSON.stringify(C.TYPES),'built-in types equal config.js');
@@ -22,7 +22,7 @@ const doc={settings:{discrepancyLimit:1000000},cashiers:[{id:'CASHIER-0001',name
 const base1={date:'1405/08/10',cashierId:'CASHIER-0001',netReceivable:1000000,pos1:800000,card:[{amount:150000,destId:'CACCT-1'}],cash:[{amount:50000,destId:'CREC-1'}],adjustments:[]};
 const r1=C.buildReport(doc,base1,ctx({recordId:'CASH-1'}));
 ok(r1.finalVariance===0&&r1.cardToCard===150000&&r1.cash===50000&&r1.cardToCardAccountNameSnapshot==='پاسارگاد'&&r1.cardToCardOwnerNameSnapshot==='مهران'&&r1.cashRecipientNameSnapshot==='مهران','report shape: totals and destination snapshots');
-ok(r1.registeredByType==='admin'&&r1.managerReview==='بررسی نشده'&&r1.formulaVersion==='cash-variance-v2'&&r1.salesFormulaVersion==='sepidz-net-v2'&&r1.id==='CASH-1','report shape: admin record like js/11');
+ok(r1.registeredByType==='admin'&&r1.managerReview==='بررسی نشده'&&r1.formulaVersion==='cash-variance-v2'&&r1.salesFormulaVersion==='sepidz-gross-v3'&&r1.id==='CASH-1','report shape: admin record like js/11');
 doc.reports.push(r1);
 throws(()=>C.buildReport(doc,{...base1},ctx()),/قبلاً گزارش/,'one report per day');
 throws(()=>C.buildReport(doc,{...base1,date:'1405/08/20'},ctx()),/آینده/,'no future date');

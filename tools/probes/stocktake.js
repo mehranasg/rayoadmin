@@ -18,15 +18,15 @@ try{for(let i=0;i<120&&!(window.InvControl&&InvControl.ready());i++)await wait(5
  InvEntry.event();await wait(800);out.eventFields=$$('#pnModal .field label, #pnModal label').map(l=>l.innerText.trim()).filter(Boolean).slice(0,14);out.sectionOpts=$$('#pnModal [name=section] option').length;out.personOpts=$$('#pnModal [name=person] option').length;await close();
  // stocktakes
  location.hash='#/inventory/count';await wait(3500);out.tabLabel=$('.page-tabs .tab.active')?.innerText.trim();
- out.list=$$('[data-crd]').map(r=>[...r.cells].map(c=>c.innerText.trim()).filter((_,i)=>[0,1,2,9,11,12].includes(i)));
+ out.list=$$('[data-crd]').map(r=>[...r.cells].map(c=>c.innerText.trim()).filter((_,i)=>[0,1,2,9,11,12].includes(i)));$('[data-crd]')?.click();await wait(900);
  out.detailTitle=$('#crDetail h2, #crDetail h3')?.innerText;out.kpis=$$('#crDetail .kpi').map(k=>k.innerText.replace(/\s+/g,' ').slice(0,60));
  out.detailRows=$('#crDetail tbody')?.rows.length;out.buttons=$$('#crDetail .btn').map(b=>b.innerText.trim()).filter(Boolean).slice(0,8);
  const rb=$('[data-crr]');if(rb){const item=rb.dataset.crr;rb.click();await wait(800);out.reviewForm=$('#pnModal')?.innerText.replace(/\s+/g,' ').slice(0,260);
   const r=$('#pnModal [name=rvs][value=explained]');if(r){r.checked=true;$('#pnModal [name=note]').value='آزمون probe';const ok=$$('#pnModal button').find(b=>/ذخیرهٔ بررسی/.test(b.innerText));ok.click();await until(()=>!$('#pnModal')||!document.body.contains(ok),60);await wait(1500);out.reviewSaved=W_ok=!!InvWrite.reviewOf(InvControl.state.raw.inventory,location.hash&&document.querySelector('[data-crrep]')?.dataset.crrep,item);}}
  const rep=$('[data-crrep]');if(rep){rep.click();await wait(1200);const fr=$('#pvFrame');out.report=fr?.contentDocument?.body?.innerText.replace(/\s+/g,' ').slice(0,300);await close()}
  const cb=$('[data-crclose]');if(cb){const d=cb.dataset.crclose;cb.click();await wait(800);out.closeForm=$('#pnModal')?.innerText.replace(/\s+/g,' ').slice(0,300);const ok=$$('#pnModal button').find(b=>/بستن روی سرور/.test(b.innerText));if(ok){ok.click();await wait(4000)}
-  out.closedNow=!!InvWrite.closedPeriod(InvControl.state.raw.inventory,d);out.stateAfter=$$('[data-crd]').map(r=>r.cells[12]?.innerText.trim()).slice(0,4);
+  out.closedNow=!!InvWrite.closedPeriod(InvControl.state.raw.inventory,d);$("[data-crback]")?.click();await wait(500);out.stateAfter=$$('[data-crd]').map(r=>r.cells[12]?.innerText.trim()).slice(0,4);
   try{InvWrite.addReceipts(JSON.parse(JSON.stringify(InvControl.state.raw.inventory)),{actor:'p',at:'x',pricing:InvControl.state.raw.pricing,reqId:'1'},{date:d,lines:[]});out.lockTest='not locked'}catch(e){out.lockTest=e.message}
-  const ro=$('[data-cropen]');if(ro){ro.click();await wait(700);$('#pnModal [name=reason]').value='آزمون probe';$$('#pnModal button').find(b=>/بازگشایی روی سرور/.test(b.innerText))?.click();await wait(4000);out.reopened=!InvWrite.closedPeriod(InvControl.state.raw.inventory,d)}}
+  $('[data-crd]')?.click();await wait(700);const ro=$('[data-cropen]');if(ro){ro.click();await wait(700);$('#pnModal [name=reason]').value='آزمون probe';$$('#pnModal button').find(b=>/بازگشایی روی سرور/.test(b.innerText))?.click();await wait(4000);out.reopened=!InvWrite.closedPeriod(InvControl.state.raw.inventory,d)}}
  out.errs=__errs}catch(e){out.err=String(e.stack||e);out.errs=__errs}
 const pre=document.createElement('pre');pre.id='qa-result';pre.textContent=JSON.stringify(out,null,1);document.body.appendChild(pre)})();

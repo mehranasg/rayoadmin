@@ -1,4 +1,4 @@
-// Probe BL-110: a cheque to a supplier — «چک به تأمین‌کننده» in purchases → payments, its fields, save; shown in finance →
+// Probe BL-118: a cheque to a supplier — «چک به تأمین‌کننده» in purchases → payments, its fields, save; shown in finance →
 // debts (due list and «چک‌ها»), «پاس شد» moves the bank account on that day (dev server, in-memory copy, never the real API).
 window.__errs=[];window.addEventListener('error',e=>__errs.push(String(e.message)+' @'+(e.filename||'').split('/').pop()+':'+e.lineno));
 (async()=>{const wait=ms=>new Promise(r=>setTimeout(r,ms)),out={};const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];

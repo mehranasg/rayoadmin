@@ -205,6 +205,16 @@ throws(()=>W.voidReceipt(linked,ctx(),{id:'R-INV',reason:'x'}),/فاکتور/,'i
  throws(()=>W.saveDayCheck(d,ctx(),{date:T,none:['inv','waste'],note:'n'}),/تغییری/,'same state refused');
  W.saveDayCheck(d,ctx(),{date:T,closed:true,none:[]});ok(d.dayChecks.length===1&&d.dayChecks[0].closed===true&&d.dayChecks[0].history.length===1&&d.dayChecks[0].history[0].none.join()==='inv,waste','change keeps the previous state in history');
  throws(()=>W.saveDayCheck(d,ctx(),{date:'1499/01/01',closed:true}),/آینده|معتبر/,'future day refused')}
+// manager review of a day (owner request 1405/09/13): review on the same row, history kept, numbers untouched
+{const d={dayChecks:[]},T=day(2);
+ throws(()=>W.saveDayReview(d,ctx(),{date:T,status:''}),/نتیجه/,'review needs a status');
+ throws(()=>W.saveDayReview(d,ctx(),{date:T,status:'followup'}),/توضیح/,'followup needs a note');
+ throws(()=>W.saveDayReview(d,ctx(),{date:T,status:'ok',bev:'staff'}),/توضیح/,'bev on staff needs a note');
+ const r=W.saveDayReview(d,ctx(),{date:T,status:'ok',bev:'none'});ok(d.dayChecks.length===1&&r.review.status==='ok'&&r.review.bev==='none'&&r.closed===false&&!r.reviewHistory,'first review creates the day row');
+ throws(()=>W.saveDayReview(d,ctx(),{date:T,status:'ok',bev:'none'}),/تغییری/,'same review refused');
+ W.saveDayReview(d,ctx(),{date:T,status:'followup',bev:'unknown',note:'دو قوطی کم'});ok(d.dayChecks[0].review.status==='followup'&&d.dayChecks[0].reviewHistory.length===1&&d.dayChecks[0].reviewHistory[0].bev==='none','review change keeps history');
+ W.saveDayCheck(d,ctx(),{date:T,closed:true,none:[]});ok(d.dayChecks[0].review.status==='followup','day check keeps the review');
+ throws(()=>W.saveDayReview(d,ctx(),{date:'1499/01/01',status:'ok'}),/آینده|معتبر/,'future review refused')}
 
 // 6c. cycle counting (ABC) and reorder suggestions
 {const cls=W.abcClasses([{id:'a',value:700},{id:'b',value:150},{id:'c',value:100},{id:'d',value:50},{id:'z',value:0}],{aShare:80,bShare:95});

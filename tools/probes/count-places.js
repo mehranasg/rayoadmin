@@ -7,7 +7,7 @@ window.__errs=[];window.addEventListener('error',e=>__errs.push(String(e.message
 const shot=async n=>{window.__shotReq=n;for(let i=0;i<60&&window.__shotDone!==n;i++)await wait(200)};
 const close=async()=>{const x=$$('#pnModal button').find(b=>/انصراف|بستن/.test(b.innerText));if(x)x.click();await wait(400);const c=$$('#pnModal button').find(b=>/بستن بدون|بله|تأیید/.test(b.innerText));if(c)c.click();await wait(300)};
 try{if(!/127\.0\.0\.1|localhost/.test(location.host))throw Error('only on the dev server');for(let i=0;i<120&&!(window.InvControl&&InvControl.ready());i++)await wait(500);
- location.hash='#/inventory/count';await wait(3000);
+ location.hash='#/inventory/count';await wait(3000);$('[data-crd]')?.click();await wait(900);
  // stocktake detail: pencil beside the count
  out.pencilInCount=$$('.cnt-cell [data-cle]').length;await shot('count-detail');
  // count form

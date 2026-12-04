@@ -89,7 +89,7 @@ function voidEntry(fin,ctx,{id,reason}){const e=A(fin.entries).find(x=>x.id===id
 function payState(fin,e){if(e.paymentStatus!=='unpaid')return{label:'پرداخت‌شده',balance:0};const o=A(fin.obligations).find(x=>x.id===e.linkedObligationId);if(!o||!active(o))return{label:'بدهی پیدا نشد',balance:0};const c=calcObligation(fin,o);return{label:c.balance<=0.5?'پرداخت‌شده':c.settled>0?'پرداخت جزئی':'پرداخت‌نشده',balance:c.balance,obligationId:o.id}}
 function monthEntries(fin,ym){return A(fin?.entries).filter(e=>active(e)&&isDoc(e)).map(e=>({...e,share:entryShare(e,ym)})).filter(e=>e.share)}
 /* ---------- due list: open obligations and pending checks by due date ---------- */
-/* due list; with inv also the pending cheques given to suppliers (BL-110, kind 'supplierCheque') */
+/* due list; with inv also the pending cheques given to suppliers (BL-118, kind 'supplierCheque') */
 function dueList(fin,todayKey,inv){const out=[];for(const o of A(fin?.obligations).filter(active)){const c=calcObligation(fin,o);if(c.balance<=0.5)continue;out.push({kind:'obligation',id:o.id,direction:o.direction,title:o.title,party:o.partyNameSnapshot,due:o.dueDate||'',amount:c.balance,uncovered:c.uncovered,overdue:!!o.dueDate&&o.dueDate<todayKey})}
  for(const k of A(fin?.checks).filter(x=>x.status==='pending'))out.push({kind:'check',id:k.id,direction:k.type==='issued'?'payable':'receivable',title:`چک ${k.number}${k.bank?' — '+k.bank:''}`,party:k.partyNameSnapshot||'',due:k.dueDate,amount:N(k.amountToman),overdue:k.dueDate<todayKey});
  for(const p of A(inv?.supplierPayments))if(active(p)&&S(p.method)==='چک'&&S(p.chequeDueDate)&&(p.chequeStatus||'pending')==='pending')out.push({kind:'supplierCheque',id:p.id,direction:'payable',title:`چک ${S(p.chequeNumber)}${p.chequeBank?' — '+S(p.chequeBank):''}`,party:S(p.supplierNameSnapshot||p.supplierId),due:S(p.chequeDueDate),amount:N(p.amount),overdue:S(p.chequeDueDate)<todayKey});
@@ -196,7 +196,7 @@ function accountMovesRaw({fin,cash,hr,inv,cashApi}){const mv=[],push=(key,date,a
   if(isDoc(e)&&e.paymentStatus!=='unpaid')push(k,e.date,e.type==='income'?a:-a,'ledger',`${e.type==='income'?'درآمد':'هزینه'}: ${S(e.category)}${e.title?' — '+S(e.title):''}`,e.id,e)}
  for(const s of A(fin?.settlements))if(active(s))push(S(s.accountKey),s.date,s.direction==='receipt'?N(s.amountToman):-N(s.amountToman),'settlement',(s.direction==='receipt'?'دریافت: ':'پرداخت: ')+S(A(fin.obligations).find(o=>o.id===s.obligationId)?.title||s.obligationId),s.id,s);
  for(const p of A(hr?.payments))if(active(p))push(S(p.accountKey),p.date,-N(p.amount),'payroll',`${S(p.type)}: ${S(A(hr.personnel).find(x=>x.id===p.personnelId)?.name||p.personnelId)}`,p.id,p);
- /* a cheque to a supplier (BL-110) leaves the bank only when it clears, on that day; nothing while pending */
+ /* a cheque to a supplier (BL-118) leaves the bank only when it clears, on that day; nothing while pending */
  for(const p of A(inv?.supplierPayments))if(active(p)&&S(p.status)!=='rejected'){const chq=S(p.method)==='چک'&&S(p.chequeDueDate);if(chq&&p.chequeStatus!=='cleared')continue;push(S(p.pettyCardId)?'petty:'+S(p.pettyCardId):S(p.accountKey)||'payment:'+S(p.paymentLocationId),chq?S(p.chequeClearedDate):p.date,(p.directionEffect==='receipt'||p.direction==='receipt'?1:-1)*N(p.amount),'supplier','تأمین‌کننده: '+S(p.supplierNameSnapshot||p.supplierId),p.id,p);}
  /* petty cash cards are accounts too: opening balance, charges from an account, money taken back, card expenses */
  /* (the card's opening balance is its «ماندهٔ اول»: openingOf) */
