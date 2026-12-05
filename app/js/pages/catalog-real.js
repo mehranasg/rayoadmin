@@ -34,7 +34,7 @@ const TYPE_HINT={MENU_INGREDIENT:'در رسپی و بهای تمام‌شده، 
 const cf={q:'',cat:'',type:'',st:'active',flag:''};
 const units=()=>MW.unitList(PR());
 // last approved count of each item (any count: whole or partial)
-function lastCounts(){const m=new Map;for(const s of A(RAW().inventory?.stocktakes)){if(s.status!=='approved')continue;const d=E.D(s.date);for(const l of A(s.lines))if(l.actual!==null&&l.actual!==undefined&&l.actual!==''&&(!m.has(l.ingredientId)||m.get(l.ingredientId)<d))m.set(l.ingredientId,d)}return m}
+function lastCounts(){const m=new Map;for(const s of A(RAW().inventory?.stocktakes)){if(s.status!=='approved'||E.isPartCount(s))continue;const d=E.D(s.date);for(const l of A(s.lines))if(l.actual!==null&&l.actual!==undefined&&l.actual!==''&&(!m.has(l.ingredientId)||m.get(l.ingredientId)<d))m.set(l.ingredientId,d)}return m}
 const STOCKED=i=>(i.itemType||'MENU_INGREDIENT')!=='NON_STOCK';
 function catalogRows(){const pr=PR(),dup=MW.duplicateNames(pr),dupIds=new Set([...dup.values()].flat());return{all:A(pr?.ingredients),dupIds,dup,lc:lastCounts()}}
 function catalogView(){const pfNote=priceFixNote(),stdNote=!PR()?.lists?.catalogStructureVersion&&can('pricing')?P.note('گروه و نوع اقلام هنوز ساختار قدیمی است (بیشتر اقلام نوع «ماده اولیه منو» دارند). <button class="btn btn-secondary btn-sm" onclick="CatalogReal.structureForm()" style="margin-inline-start:8px">پیش‌نمایش ساختار استاندارد گروه و نوع</button>','layers'):'';const {all,dup}=catalogRows(),cats=[...new Set(all.map(i=>i.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fa'));

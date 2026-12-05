@@ -14,14 +14,16 @@ throws(()=>W.saveClosedStore(JSON.parse(JSON.stringify(inv)),ctx(),{enabled:true
 throws(()=>W.saveClosedStore(JSON.parse(JSON.stringify(inv)),ctx(),{enabled:true,startDate:'1405/08/01',itemIds:['MEAT'],storePlaces:['زیرزمین']}),/محل‌های شمارش/,'storeroom place must be a count place');
 W.saveClosedStore(inv,ctx(),{enabled:true,startDate:'1405/08/01',itemIds:['MEAT'],storePlaces:['انبار اصلی']});ok(W.closedStore(inv).enabled&&W.closedStore(inv).itemIds[0]==='MEAT','saved');
 // issues
-throws(()=>W.addIssues(inv,ctx(),{date:'1405/08/05',section:'آشپزخانه',lines:[{itemId:'SALT',quantity:1}]}),/قلم کنترلی نیست/,'only controlled items');
-throws(()=>W.addIssues(inv,ctx(),{date:'1405/07/20',section:'آشپزخانه',lines:[{itemId:'MEAT',quantity:1}]}),/قبل از شروع/,'not before the start date');
-throws(()=>W.addIssues(inv,ctx(),{date:'1405/08/05',section:'',lines:[{itemId:'MEAT',quantity:1}]}),/بخش/,'section required');
-const o=W.addIssues(inv,ctx(),{date:'1405/08/05',section:'آشپزخانه',lines:[{itemId:'MEAT',quantity:6}]});W.addIssues(inv,ctx(),{date:'1405/08/08',section:'آشپزخانه',lines:[{itemId:'MEAT',quantity:5}]});
+throws(()=>W.addIssues(JSON.parse(JSON.stringify(inv)),ctx(),{date:'1405/08/05',section:'آشپزخانه',lines:[{itemId:'MEAT',quantity:1}]}),/تحویل‌گیرنده/,'receiver required (BL-130)');
+ok(W.closedStore(inv).sections.join()==='آشپزخانه,بار,سالن','three destinations with «سالن»');
+throws(()=>W.addIssues(inv,ctx(),{receiver:{name:'علی'},date:'1405/08/05',section:'آشپزخانه',lines:[{itemId:'SALT',quantity:1}]}),/قلم کنترلی نیست/,'only controlled items');
+throws(()=>W.addIssues(inv,ctx(),{receiver:{name:'علی'},date:'1405/07/20',section:'آشپزخانه',lines:[{itemId:'MEAT',quantity:1}]}),/قبل از شروع/,'not before the start date');
+throws(()=>W.addIssues(inv,ctx(),{receiver:{name:'علی'},date:'1405/08/05',section:'',lines:[{itemId:'MEAT',quantity:1}]}),/بخش/,'section required');
+const o=W.addIssues(inv,ctx(),{receiver:{name:'علی'},date:'1405/08/05',section:'آشپزخانه',lines:[{itemId:'MEAT',quantity:6}]});W.addIssues(inv,ctx(),{receiver:{name:'علی'},date:'1405/08/08',section:'آشپزخانه',lines:[{itemId:'MEAT',quantity:5}]});
 const m=inv.inventoryMovements.find(x=>x.id===o.ids[0]);ok(m.movementType==='STORE_ISSUE'&&m.quantity===6&&m.toLocationId==='PRODUCTION'&&m.section==='آشپزخانه','issue movement');
-const bad=W.addIssues(inv,ctx(),{date:'1405/08/09',section:'بار',lines:[{itemId:'MEAT',quantity:100}]});W.voidIssue(inv,ctx(),{id:bad.ids[0],reason:'اشتباه'});ok(inv.inventoryMovements.find(x=>x.id===bad.ids[0]).status==='void','void, not deleted');
+const bad=W.addIssues(inv,ctx(),{receiver:{name:'علی'},date:'1405/08/09',section:'بار',lines:[{itemId:'MEAT',quantity:100}]});W.voidIssue(inv,ctx(),{id:bad.ids[0],reason:'اشتباه'});ok(inv.inventoryMovements.find(x=>x.id===bad.ids[0]).status==='void','void, not deleted');
 throws(()=>W.voidIssue(inv,ctx(),{id:bad.ids[0],reason:'x'}),/قبلاً باطل/,'no double void');
-{const o2=W.addIssues(inv,ctx(),{date:'1405/08/08',section:'بار',lines:[{itemId:'MEAT',quantity:2}],personnelId:'EMP-7'});ok(inv.inventoryMovements.find(x=>x.id===o2.ids[0]).createdByPersonnelId==='EMP-7','who issued (staff app) is kept');
+{const o2=W.addIssues(inv,ctx(),{receiver:{name:'علی'},date:'1405/08/08',section:'بار',lines:[{itemId:'MEAT',quantity:2}],personnelId:'EMP-7'});ok(inv.inventoryMovements.find(x=>x.id===o2.ids[0]).createdByPersonnelId==='EMP-7','who issued (staff app) is kept');
  ok(near(W.issuedOn(inv,'1405/08/08','MEAT'),7)&&W.issuedOn(inv,'1405/08/09','MEAT')===null&&W.issuedOn(inv,'1405/08/05','SALT')===null,'issued on a day (void left out): fills the beverage inflow');
  W.voidIssue(inv,ctx(),{id:o2.ids[0],reason:'x'})}
 // the stock totals do not read issues
@@ -43,8 +45,8 @@ ok(near(sp.storeValue,2000)&&sp.flags.length===0,'values; no flags');
  ok(JSON.stringify(i4.settings.closedStore.itemIds.sort())===JSON.stringify(['MEAT','OIL'])&&JSON.stringify(W.closedStore(i4).itemIds.sort())===JSON.stringify(['MEAT','OIL']),'resolved list kept for callers without pricing');
  pr2.ingredients.push({id:'NEW',name:'تازه',recipeUnit:'کیلوگرم',status:'فعال'});ok(W.closedStore(i4,pr2).itemIds.includes('NEW'),'a new catalog item joins by itself');
  W.saveClosedStore(i4,c2(),{enabled:true,startDate:'1405/08/01',mode:'all',excludeGroups:['نان'],excludeItems:[],includeItems:['BREAD'],storePlaces:['انبار اصلی']});ok(W.closedStore(i4,pr2).itemIds.includes('BREAD')&&W.closedStore(i4,pr2).itemIds.includes('SALT'),'include wins over the group; exception removed');
- W.addIssues(i4,c2(),{date:'1405/08/05',section:'بار',lines:[{itemId:'OIL',quantity:1}]});ok(i4.inventoryMovements.some(m=>m.ingredientId==='OIL'),'issue of an item controlled by the rule');
- throws(()=>W.addIssues(i4,c2(),{date:'1405/08/05',section:'بار',lines:[{itemId:'BAG',quantity:1}]}),/قلم کنترلی نیست/,'parked item cannot be issued');
+ W.addIssues(i4,c2(),{receiver:{name:'علی'},date:'1405/08/05',section:'بار',lines:[{itemId:'OIL',quantity:1}]});ok(i4.inventoryMovements.some(m=>m.ingredientId==='OIL'),'issue of an item controlled by the rule');
+ throws(()=>W.addIssues(i4,c2(),{receiver:{name:'علی'},date:'1405/08/05',section:'بار',lines:[{itemId:'BAG',quantity:1}]}),/قلم کنترلی نیست/,'parked item cannot be issued');
  W.saveClosedStore(i4,c2(),{enabled:true,startDate:'1405/08/01',mode:'list',itemIds:['MEAT'],storePlaces:['انبار اصلی']});cs=W.closedStore(i4,pr2);ok(cs.mode==='list'&&cs.itemIds.length===1&&!i4.settings.closedStore.excludeGroups,'back to list mode')}
 // main storeroom on hand: store share of the latest count + receipts − issues after it
 {const i5=JSON.parse(JSON.stringify(inv));i5.stockReceipts=[{id:'R1',ingredientId:'MEAT',date:'1405/08/10',quantity:3,status:'posted'},{id:'R2',ingredientId:'MEAT',date:'1405/08/12',quantity:4,status:'posted'},{id:'R3',ingredientId:'MEAT',date:'1405/08/13',quantity:50,status:'void'}];
@@ -63,22 +65,22 @@ ok(near(sp.storeValue,2000)&&sp.flags.length===0,'values; no flags');
  i8.beverageDailyControls=[{id:'B1',date:'1405/08/20',status:'posted',lines:[line('COLA',null),line('FANTA',12)]},{id:'B2',date:'1405/08/21',status:'posted',lines:[line('COLA',null)]}];
  const L=(d,id)=>i8.beverageDailyControls.find(r=>r.date===d).lines.find(l=>l.ingredientId===id);
  // night count saved first with an empty inflow; the issue is recorded the next morning with last night's date
- const o1=W.addIssues(i8,c3(),{date:'1405/08/20',section:'بار',lines:[{itemId:'COLA',quantity:24},{itemId:'FANTA',quantity:6}]});
+ const o1=W.addIssues(i8,c3(),{receiver:{name:'علی'},date:'1405/08/20',section:'بار',lines:[{itemId:'COLA',quantity:24},{itemId:'FANTA',quantity:6}]});
  ok(L('1405/08/20','COLA').inflow===24&&L('1405/08/20','COLA').inflowIssueQty===24&&o1.bev.length===1,'empty inflow filled from the late issue (24)');
  ok(L('1405/08/20','FANTA').inflow===12,'a different typed number (12) is kept');
  ok(L('1405/08/21','COLA').inflow===null,'another day untouched');
  ok(i8.beverageDailyControls[0].revisions?.length===1&&i8.beverageDailyControls[0].revisions[0].line.inflow===null,'old line kept in revisions');
- W.addIssues(i8,c3(),{date:'1405/08/20',section:'بار',lines:[{itemId:'COLA',quantity:6}]});ok(L('1405/08/20','COLA').inflow===30,'a second issue the same day adds up (30)');
+ W.addIssues(i8,c3(),{receiver:{name:'علی'},date:'1405/08/20',section:'بار',lines:[{itemId:'COLA',quantity:6}]});ok(L('1405/08/20','COLA').inflow===30,'a second issue the same day adds up (30)');
  // a value the table pre-filled (equal to the issues, no marker) follows the next issue too
- W.addIssues(i8,c3(),{date:'1405/08/21',section:'بار',lines:[{itemId:'COLA',quantity:12}]});
- const l21=L('1405/08/21','COLA');l21.inflow=12;delete l21.inflowIssueQty;W.addIssues(i8,c3(),{date:'1405/08/21',section:'بار',lines:[{itemId:'COLA',quantity:12}]});ok(L('1405/08/21','COLA').inflow===24,'pre-filled value equal to the issues follows (12 → 24)');
+ W.addIssues(i8,c3(),{receiver:{name:'علی'},date:'1405/08/21',section:'بار',lines:[{itemId:'COLA',quantity:12}]});
+ const l21=L('1405/08/21','COLA');l21.inflow=12;delete l21.inflowIssueQty;W.addIssues(i8,c3(),{receiver:{name:'علی'},date:'1405/08/21',section:'بار',lines:[{itemId:'COLA',quantity:12}]});ok(L('1405/08/21','COLA').inflow===24,'pre-filled value equal to the issues follows (12 → 24)');
  // staff changes the synced value by hand: kept afterwards
- L('1405/08/20','COLA').inflow=28;W.addIssues(i8,c3(),{date:'1405/08/20',section:'بار',lines:[{itemId:'COLA',quantity:2}]});ok(L('1405/08/20','COLA').inflow===28,'hand-changed value is not overwritten');
+ L('1405/08/20','COLA').inflow=28;W.addIssues(i8,c3(),{receiver:{name:'علی'},date:'1405/08/20',section:'بار',lines:[{itemId:'COLA',quantity:2}]});ok(L('1405/08/20','COLA').inflow===28,'hand-changed value is not overwritten');
  // void: a synced line goes back to the remaining issues, then to empty
- const i9=JSON.parse(JSON.stringify(i8));i9.beverageDailyControls[0].lines[0]=line('COLA',null);i9.inventoryMovements=[];const a9=W.addIssues(i9,c3(),{date:'1405/08/20',section:'بار',lines:[{itemId:'COLA',quantity:10}]}),b9=W.addIssues(i9,c3(),{date:'1405/08/20',section:'بار',lines:[{itemId:'COLA',quantity:5}]});
+ const i9=JSON.parse(JSON.stringify(i8));i9.beverageDailyControls[0].lines[0]=line('COLA',null);i9.inventoryMovements=[];const a9=W.addIssues(i9,c3(),{receiver:{name:'علی'},date:'1405/08/20',section:'بار',lines:[{itemId:'COLA',quantity:10}]}),b9=W.addIssues(i9,c3(),{receiver:{name:'علی'},date:'1405/08/20',section:'بار',lines:[{itemId:'COLA',quantity:5}]});
  const L9=()=>i9.beverageDailyControls[0].lines[0];ok(L9().inflow===15,'15 from two issues');W.voidIssue(i9,c3(),{id:b9.ids[0],reason:'اشتباه'});ok(L9().inflow===10,'void → 10');W.voidIssue(i9,c3(),{id:a9.ids[0],reason:'اشتباه'});ok(L9().inflow===null&&L9().inflowIssueQty===undefined,'void all → empty again');
  // beverage saved after the issue with an empty inflow (single-item form): the follow-up sync completes it
- const i10=JSON.parse(JSON.stringify(i9));i10.inventoryMovements=[];W.addIssues(i10,c3(),{date:'1405/08/22',section:'بار',lines:[{itemId:'FANTA',quantity:8}]});i10.beverageDailyControls.push({id:'B3',date:'1405/08/22',status:'posted',lines:[line('FANTA',null)]});
+ const i10=JSON.parse(JSON.stringify(i9));i10.inventoryMovements=[];W.addIssues(i10,c3(),{receiver:{name:'علی'},date:'1405/08/22',section:'بار',lines:[{itemId:'FANTA',quantity:8}]});i10.beverageDailyControls.push({id:'B3',date:'1405/08/22',status:'posted',lines:[line('FANTA',null)]});
  const s10=W.syncBevInflow(i10,c3(),{dates:['1405/08/22']});ok(s10.length===1&&i10.beverageDailyControls[2].lines[0].inflow===8,'later beverage save completed (8)');ok(W.syncBevInflow(i10,c3(),{dates:['1405/08/22']}).length===0,'second run: nothing to do');
  const i11=JSON.parse(JSON.stringify(i10));i11.beverageDailyControls[2].status='void';i11.beverageDailyControls[2].lines[0].inflow=null;ok(W.syncBevInflow(i11,c3(),{dates:['1405/08/22']}).length===0,'void beverage record untouched')}
 console.log(`qa_template_closed_store:${pass} passed, ${fail} failed`);process.exit(fail?1:0);

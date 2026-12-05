@@ -210,16 +210,35 @@ function storeSplit(inv,{date,itemIds,storePlaces,startDate=''}){const ids=new S
 /* on-hand of the main storeroom at the end of a date, per controlled item (closed storeroom, mode decided 1405/09/10):
    the storeroom share of the item's latest count from the start date on (its count parts in the storeroom places)
    + receipts − issues after that count, up to the date. A latest count without places cannot be split (qty null). */
-function storeOnHand(inv,{date,itemIds,storePlaces,startDate=''}){const sp=new Set(A(storePlaces)),dd=s=>S(s).replace(/-/g,'/'),ok=s=>s&&s.status==='approved'&&!s.isArchived&&(!s.inventoryScope||s.inventoryScope==='RAYO');
+function storeOnHand(inv,{date,itemIds,storePlaces,startDate=''}){const sp=new Set(A(storePlaces)),dd=s=>S(s).replace(/-/g,'/'),ok=s=>s&&s.status==='approved'&&!s.isArchived&&(!s.inventoryScope||s.inventoryScope==='RAYO'||s.inventoryScope==='STORE');
  const cnt=new Map;for(const s of A(inv?.stocktakes)){const d=dd(s.date);if(!ok(s)||d>date||(startDate&&d<startDate))continue;const start=s.baselineBoundary==='START',key=d+(start?'|0':'|1');
-  for(const l of A(s.lines)){if(l.actual===null||l.actual===undefined||l.actual==='')continue;const o=cnt.get(l.ingredientId);if(!o||key>o.key)cnt.set(l.ingredientId,{key,d,start,l})}}
+  for(const l of A(s.lines)){if(l.actual===null||l.actual===undefined||l.actual==='')continue;const o=cnt.get(l.ingredientId),store=s.inventoryScope==='STORE';if(!o||key>o.key||key===o.key&&store)cnt.set(l.ingredientId,{key,d,start,l,store})}}
  const rec=A(inv?.stockReceipts).filter(x=>x&&x.status!=='void'&&!x.isArchived),iss=A(inv?.inventoryMovements).filter(m=>m&&m.movementType==='STORE_ISSUE'&&m.status!=='void'&&!m.isArchived);
  const after=(x,b)=>{const d=dd(x.date);return d<=date&&(b.start?d>=b.d:d>b.d)};
  return A(itemIds).map(id=>{const b=cnt.get(id),r={id,name:S(b?.l.itemNameSnapshot),unit:S(b?.l.unitSnapshot),count:null,countDate:b?.d||'',receipts:0,issues:0,qty:null,cost:N(b?.l.unitCost),flag:''};
-  if(!b){r.flag='noCount';return r}const a=N(b.l.actual);if(A(b.l.countParts).length)r.count=A(b.l.countParts).filter(x=>sp.has(S(x.place))).reduce((t,x)=>t+N(x.base),0);else if(Math.abs(a)<1e-9)r.count=0;else{r.flag='places';return r}
+  if(!b){r.flag='noCount';return r}const a=N(b.l.actual);if(b.store)r.count=a;else if(A(b.l.countParts).length)r.count=A(b.l.countParts).filter(x=>sp.has(S(x.place))).reduce((t,x)=>t+N(x.base),0);else if(Math.abs(a)<1e-9)r.count=0;else{r.flag='places';return r}
   r.receipts=rec.filter(x=>S(x.ingredientId)===id&&after(x,b)).reduce((t,x)=>t+N(x.quantity),0);r.issues=iss.filter(m=>S(m.ingredientId)===id&&after(m,b)).reduce((t,m)=>t+N(m.quantity),0);
   r.qty=r.count+r.receipts-r.issues;if(r.qty<-1e-6)r.flag='negative';return r})}
+/* closed storeroom, each part on its own count days (BL-130): the main storeroom and production are compared each with its own
+   previous count, so they can be counted on different days.
+   Points of a part: a part count (stocktake inventoryScope STORE / PRODUCTION) or a whole count split by places (countParts:
+   storeroom places = storeroom, the rest = production; a whole count of 0 = 0 in both). A part count wins over a whole count of
+   the same moment. Window between the last two points up to «to» ([p0, p1), morning = the day's index, night = +1):
+     storeroom: start + receipts − issues − end            production: start + issues − recipe use − waste − staff use − end
+   positive = shortage. M = InvEngine.build of the same data (receipts, sales, waste, costs). */
+function storeParts(inv,M,{itemIds,storePlaces,startDate='',to}){const E=window.InvEngine,CAL=E.CAL,sp=new Set(A(storePlaces)),ids=new Set(A(itemIds)),dd=s=>S(s).replace(/-/g,'/'),T1=CAL.i(dd(to)||CAL.today)+1;
+ const pts={STORE:new Map,PRODUCTION:new Map},add=(k,id,at,date,qty,part)=>{const m=pts[k],l=m.get(id)||[],i=l.findIndex(p=>p.at===at);if(i>=0){if(part||!l[i].part)l[i]={at,date,qty,part}}else l.push({at,date,qty,part});m.set(id,l)};
+ for(const s of A(inv?.stocktakes)){if(!s||s.status!=='approved'||s.isArchived)continue;const d=dd(s.date),di=CAL.i(d);if(di===null||(startDate&&d<startDate))continue;const at=di+(s.baselineBoundary==='START'?0:1),sc=S(s.inventoryScope);if(at>T1)continue;
+  for(const l of A(s.lines)){if(!ids.has(l.ingredientId)||l.actual===null||l.actual===undefined||l.actual==='')continue;const a=N(l.actual);
+   if(sc==='STORE'||sc==='PRODUCTION')add(sc,l.ingredientId,at,d,a,true);else if(!sc||sc==='RAYO'){const parts=A(l.countParts);if(parts.length){const st=parts.filter(p=>sp.has(S(p.place))).reduce((t,p)=>t+N(p.base),0);add('STORE',l.ingredientId,at,d,st,false);add('PRODUCTION',l.ingredientId,at,d,a-st,false)}else if(Math.abs(a)<1e-9){add('STORE',l.ingredientId,at,d,0,false);add('PRODUCTION',l.ingredientId,at,d,0,false)}}}}
+ const iss=A(inv?.inventoryMovements).filter(m=>m&&m.movementType==='STORE_ISSUE'&&m.status!=='void'&&!m.isArchived).map(m=>({id:S(m.ingredientId),day:CAL.i(dd(m.date)),q:N(m.quantity)})).filter(m=>m.day!==null);
+ const issuesIn=(id,a,b)=>iss.filter(m=>m.id===id&&m.day>=a&&m.day<b).reduce((t,m)=>t+m.q,0),last2=(k,id)=>{const l=A(pts[k].get(id)).slice().sort((x,y)=>x.at-y.at);return l.length>=2?l.slice(-2):null},lab=p=>({date:p.date,night:p.at>CAL.i(p.date),part:!!p.part});
+ const out=[];for(const id of ids){const i=M?.ing?.get(id),r={id,name:S(i?.name)||id,unit:S(i?.recipeUnit),store:null,prod:null,storeCounts:A(pts.STORE.get(id)).length,prodCounts:A(pts.PRODUCTION.get(id)).length};
+  const s2=last2('STORE',id);if(s2){const [p0,p1]=s2,rec=E.flowsBetween(M,[id],p0.at,p1.at).get(id).receipt,is=issuesIn(id,p0.at,p1.at),short=p0.qty+rec-is-p1.qty,c=M.costAt(id,CAL.k(p1.at-1));r.store={from:lab(p0),to:lab(p1),start:p0.qty,receipts:rec,issues:is,end:p1.qty,short,value:c===null?null:short*c}}
+  const p2=last2('PRODUCTION',id);if(p2){const [p0,p1]=p2,f=E.flowsBetween(M,[id],p0.at,p1.at).get(id),is=issuesIn(id,p0.at,p1.at),short=p0.qty+is-f.sales-f.waste-f.staff-p1.qty,c=M.costAt(id,CAL.k(p1.at-1));r.prod={from:lab(p0),to:lab(p1),start:p0.qty,issues:is,sales:f.sales,waste:f.waste+f.staff,end:p1.qty,short,value:c===null?null:short*c}}
+  if(r.store||r.prod||r.storeCounts||r.prodCounts)out.push(r)}
+ return out.sort((x,y)=>Math.abs(N(y.store?.value)+N(y.prod?.value))-Math.abs(N(x.store?.value)+N(x.prod?.value))||String(x.name).localeCompare(String(y.name),'fa'))}
 function trendOf(vals){const v=A(vals).map(N),n=v.length;if(n<3)return{dir:'na',pct:null};const mx=(n-1)/2,my=v.reduce((s,x)=>s+x,0)/n;let num=0,den=0;v.forEach((y,i)=>{num+=(i-mx)*(y-my);den+=(i-mx)**2});const slope=den?num/den:0,pct=my?slope/my*100:null;
  return{dir:pct===null?(slope>0?'up':'steady'):pct>5?'up':pct<-5?'down':'steady',pct,slope}}
-window.ReportCore={COST_HEADS,HEAD_SUMS,costHeads,headOf,headValues,bandLevel,materialCheck,storeSplit,storeOnHand,bevLine,bevShort,bevBuckets,bevItems,bevMatrix,bevReconcile,trendOf,yoyKeys,COST_TARGETS,costTargets,targetLevel,targetCheck,cashPlan,prevKey,nextKey,span,growth,sumPnl,salesMonths,GROUPS,groupOf,salesSummary,entitySeries,payrollPeriod,payrollForecast,groupName};
+window.ReportCore={COST_HEADS,HEAD_SUMS,costHeads,headOf,headValues,bandLevel,materialCheck,storeSplit,storeOnHand,storeParts,bevLine,bevShort,bevBuckets,bevItems,bevMatrix,bevReconcile,trendOf,yoyKeys,COST_TARGETS,costTargets,targetLevel,targetCheck,cashPlan,prevKey,nextKey,span,growth,sumPnl,salesMonths,GROUPS,groupOf,salesSummary,entitySeries,payrollPeriod,payrollForecast,groupName};
 })();

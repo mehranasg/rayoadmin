@@ -149,6 +149,7 @@ app/
 ## انبار بسته برای همهٔ اقلام (BL-101)
 - `InvWrite.closedStore(doc,pricing)` و `closedStoreIds(doc,pricing,rule)`: حالت `all` فهرست کنترلی را از قاعده می‌سازد (بدون `pricing` همان `itemIds` ذخیره‌شده). `addIssues` با `ctx.pricing` می‌خواند؛ پنل (`CS()`) و اپ پرسنل (`issueView`) قیمت‌گذاری را می‌دهند.
 - `ReportCore.storeOnHand(inv,{date,itemIds,storePlaces,startDate})`: کارت «موجودی انبار اصلی — امروز» در `storeReal` (`storeOnHandCard`).
+- BL-130: `InvWrite.addPartCount(doc,ctx,{date,part,entries})` (شمارش جدای `STORE`/`PRODUCTION`، stocktake با `locationId` خالی). `InvEngine.isPartCount(st)` آن را از `build`، `lastCountDates`، فهرست انبارگردانی‌ها، کاتالوگ، داشبورد و هشدار فروش بیرون می‌گذارد. `InvEngine.flowsBetween(M,ids,a,b)` جریان ورود/فروش/پرتی/مصرف مجاز بین دو روز. `ReportCore.storeParts(inv,M,{itemIds,storePlaces,startDate,to})`: کارت «مغایرت جدا» (`storePartsCard`) در `storeReal`؛ فرم `partCountForm` = `InvEntry.partCount(part)`.
 - `petty-real.js`: `stockNote` در فرم هزینه. آزمون: `tests/qa_template_closed_store.js`؛ probe: `tools/probes/closed-store-all.js`.
 
 ## نسخهٔ فرمول اقلام آماده (BL-015)

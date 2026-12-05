@@ -104,7 +104,7 @@ function build(raw){
  const gross=(i,line,mult)=>{const wp=line&&Object.prototype.hasOwnProperty.call(line,'wastePercent')&&line.wastePercent!==''&&line.wastePercent!==null?N(line.wastePercent):N(i?.wastePercent),y=1-wp/100,lu=UK(line?.recipeUnit||line?.unit||i?.recipeUnit);if(!i||!(y>0)||lu!==UK(i.recipeUnit))return NaN;return N(line.quantity)*mult/y};
  // count points: a count dated D with boundary START is the morning of D (index D); END is the night of D (index D+1)
  const points=new Map;
- for(const st of A(inv.stocktakes)){if(st.status==='void'||st.status==='rejected'||st.isArchived)continue;const di=CAL.i(st.date);if(di===null)continue;const boundary=st.baselineBoundary||(st.isOpeningBaseline?'START':'END'),at=di+(boundary==='END'?1:0);
+ for(const st of A(inv.stocktakes)){if(st.status==='void'||st.status==='rejected'||st.isArchived||isPartCount(st))continue;const di=CAL.i(st.date);if(di===null)continue;const boundary=st.baselineBoundary||(st.isOpeningBaseline?'START':'END'),at=di+(boundary==='END'?1:0);
   for(const l of A(st.lines)){if(l.actual===null||l.actual===undefined||l.actual==='')continue;const i=ing.get(l.ingredientId);const key=l.ingredientId;if(!points.has(key))points.set(key,new Map);const m=points.get(key),p=m.get(at)||{at,date:D(st.date),boundary,qty:0,statuses:new Set,ids:[],unitIssue:false,opening:false,lines:0};p.qty+=N(l.actual);p.statuses.add(st.status);p.ids.push(st.id);p.lines++;p.opening=p.opening||!!st.isOpeningBaseline;if(l.unitSnapshot&&i&&!sameUnit(i,l.unitSnapshot))p.unitIssue=l.unitSnapshot;m.set(at,p)}}
  for(const [k,m] of points)points.set(k,[...m.values()].sort((a,b)=>a.at-b.at));
  // day events
@@ -121,6 +121,18 @@ function build(raw){
  const fo=inv.settings?.fryerOil||{},foFrom=D(fo.logFrom),recipeDeducts=(id,date)=>!(foFrom&&S(fo.ingredientId)===S(id)&&date>=foFrom);
  return{recipeDeducts,raw,inv,pr,ing,menu,recipeAt,costAt,catalog,gross,points,receipts,merges,wastes,sales,firstDay:Math.min(...allDays),lastDay:Math.max(...allDays,CAL.i(CAL.today))};
 }
+
+/* closed storeroom (BL-130): a count of only the main storeroom (inventoryScope STORE) or only production (PRODUCTION) is
+   not a count of the item: the stock and variance of the engine never read it; ReportCore.storeParts does */
+function isPartCount(st){return st?.inventoryScope==='STORE'||st?.inventoryScope==='PRODUCTION'}
+/* what came in and went out of some items between two count points (day indices, window [a, b)): receipts, recipe use of
+   the sales (several-day files spread evenly, as in analyze), waste and authorized (staff) use. No unit fixes. */
+function flowsBetween(M,ids,a,b){const want=new Set(A(ids)),out=new Map([...want].map(id=>[id,{receipt:0,sales:0,waste:0,staff:0}]));
+ for(const x of M.receipts)if(want.has(x.item)&&x.day>=a&&x.day<b)out.get(x.item).receipt+=x.qty;
+ for(const x of M.wastes)if(want.has(x.item)&&x.day>=a&&x.day<b){const o=out.get(x.item);if(responsibility(x)==='staff')o.staff+=x.qty;else o.waste+=x.qty}
+ for(const s of M.sales)for(const l of A(s.lines)){const ld=l.date?CAL.i(l.date):null,la=ld??s.a,lb=ld??s.b,n=lb-la+1,part=Math.max(0,Math.min(lb,b-1)-Math.max(la,a)+1)/n;if(!(part>0))continue;const date=ld!==null?D(l.date):D(s.to||s.date);
+  for(const rl of M.recipeAt(l.menuItemId,date)){if(!want.has(rl.ingredientId)||!M.recipeDeducts(rl.ingredientId,date))continue;const per=M.gross(M.ing.get(rl.ingredientId),rl,1);if(Number.isFinite(per))out.get(rl.ingredientId).sales+=per*N(l.quantity)*part}}
+ return out}
 
 /* ---------- Classification helpers ---------- */
 const STAFF_RE=/غذای پرسنل|مصرف پرسنل|پرسنلی/;
@@ -292,5 +304,5 @@ function calibrateOil(items,oilKg){const sum=items.reduce((a,x)=>a+x.qty*x.weigh
 /* ---------- Months ---------- */
 function monthKeys(M){const out=[];let d=M.firstDay;const last=CAL.i(CAL.today);while(d<=last){const k=CAL.k(d).slice(0,7);if(!out.includes(k))out.push(k);d+=1}return out}
 
-window.InvEngine={LEVELS,controlLevel,parkedIds,oilCycles,sameUnit,unitFactor,convertQty,prepConvert,prepAt,prepVersionsOf,API_ROOT,unwrap,positions,itemLedger,cashInvoices,usageOf,fryerDefaults,friedWeight,calibrateOil,FRYER_OIL_RE,FRIED_RE,CAL,MONTHS,monthLabel,monthRange,monthKeys,loadLive,loadUrl,loadFiles,build,analyze,beverageDaily,oilAnalysis,RESP_LABEL,responsibility,D,N,S,A,UK};
+window.InvEngine={isPartCount,flowsBetween,LEVELS,controlLevel,parkedIds,oilCycles,sameUnit,unitFactor,convertQty,prepConvert,prepAt,prepVersionsOf,API_ROOT,unwrap,positions,itemLedger,cashInvoices,usageOf,fryerDefaults,friedWeight,calibrateOil,FRYER_OIL_RE,FRIED_RE,CAL,MONTHS,monthLabel,monthRange,monthKeys,loadLive,loadUrl,loadFiles,build,analyze,beverageDaily,oilAnalysis,RESP_LABEL,responsibility,D,N,S,A,UK};
 })();

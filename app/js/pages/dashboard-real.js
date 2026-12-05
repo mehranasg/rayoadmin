@@ -117,7 +117,7 @@ const worst=(...ls)=>ls.includes('r')?'r':ls.includes('y')?'y':'g';
 function monthTrust(m){const rg=E.monthRange(m.k),last=Math.min(E.CAL.i(rg.to),E.CAL.i(yesterday())),first=E.CAL.i(rg.from),n=Math.max(0,last-first+1),cnt=f=>{let c=0;for(let i=first;i<=last;i++)if(f(E.CAL.k(i)))c++;return c};
  const cash=cnt(d=>reports().some(r=>E.D(r.date)===d)),sep=cnt(d=>cover('SEPIDZ',d)),snp=cnt(d=>cover('SNAPP',d)),rate=(v,lo=0.8)=>!n?'g':v>=n?'g':v>=n*lo?'y':'r';
  const recipe=m.itemSales>0?1-(m.noRecipeAmt||0)/m.itemSales:null,inv=R().inventory,inM=d=>{const x=E.D(d);return x>=rg.from&&x<=rg.to};
- const counts=[...new Set(A(inv.stocktakes).filter(s=>s.status==='approved'&&inM(s.date)).map(s=>E.D(s.date)))].sort(),endOk=counts.some(d=>E.CAL.i(rg.to)-E.CAL.i(d)<=2),done=E.CAL.i(rg.to)<E.CAL.i(E.CAL.today);
+ const counts=[...new Set(A(inv.stocktakes).filter(s=>s.status==='approved'&&!E.isPartCount(s)&&inM(s.date)).map(s=>E.D(s.date)))].sort(),endOk=counts.some(d=>E.CAL.i(rg.to)-E.CAL.i(d)<=2),done=E.CAL.i(rg.to)<E.CAL.i(E.CAL.today);
  const invs=A(inv.purchaseInvoices).filter(x=>x.status!=='void'&&inM(x.date||x.invoiceDate)).length,closed=A(inv.periodClosures).some(c=>c.status==='closed'&&E.D(c.to)>=rg.to);
  const L={cash:{v:`${fa(cash)} از ${fa(n)} روز`,t:rate(cash)},sep:{v:`${fa(sep)} از ${fa(n)} روز`,t:rate(sep)},snp:{v:`${fa(snp)} از ${fa(n)} روز`,t:snp?rate(snp,0.5):'y'},
   recipe:{v:recipe===null?'—':pct(recipe*100)+' فروش',t:recipe===null?'r':recipe>=0.95?'g':recipe>=0.8?'y':'r'},inv:{v:`${fa(invs)} فاکتور`,t:invs?'g':'r'},
