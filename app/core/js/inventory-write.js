@@ -153,7 +153,7 @@ function removeCountLine(doc,ctx,{date,itemId,reason}){date=D(date);reason=S(rea
    that held it (or the largest approved opening record); the old lines stay in revisionHistory (kind opening-line-edited).
    Later whole counts follow by the automatic recalculation. A closed period or a prepared-item share blocks it. */
 const openingRec=s=>!!s&&s.status!=='void'&&s.status!=='rejected'&&!s.isArchived&&(s.baselineBoundary||(s.isOpeningBaseline?'START':'END'))==='START';
-function editOpeningLine(doc,ctx,{date,itemId,quantity,unit,reason}){date=D(date);reason=S(reason);if(!reason)throw Error('علت اصلاح لازم است');const c=closedPeriod(doc,date);if(c)throw Error(`دورهٔ ${c.from||''} تا ${c.to} بسته است`);
+function editOpeningLine(doc,ctx,{date,itemId,quantity,unit,reason,model}){date=D(date);reason=S(reason);if(!reason)throw Error('علت اصلاح لازم است');const c=closedPeriod(doc,date);if(c)throw Error(`دورهٔ ${c.from||''} تا ${c.to} بسته است`);
  const i=ingredients(ctx.pricing).get(itemId);if(!stockItem(i))throw Error('کالا پیدا نشد یا کالای انبار فعال نیست');
  const opens=A(doc.stocktakes).filter(s=>openingRec(s)&&D(s.date)===date);if(!opens.length)throw Error(`در ${date} شمارش افتتاحیه ثبت نشده است`);
  const u=unitsOf(i).find(x=>x.name===S(unit))||unitsOf(i)[0],q=N(quantity);if(S(quantity)===''||!(q>=0))throw Error('مقدار باید عدد نامنفی باشد');const actual=r3(q*u.factor);
@@ -161,13 +161,27 @@ function editOpeningLine(doc,ctx,{date,itemId,quantity,unit,reason}){date=D(date
  if(old.some(l=>A(l.preparedContributions).length))throw Error('بخشی از این مقدار از قلم آماده‌سازی آمده است؛ قابل اصلاح تکی نیست');
  const target=holders[0]||opens.filter(s=>s.status==='approved'&&wholeScope(s)).sort((a,b)=>A(b.lines).length-A(a.lines).length)[0]||opens[0];
  const base={...(old[0]?clone(old[0]):{})};for(const k of ['entryQuantity','entryUnit','entryUnitFactor','entryRestQuantity','entryRestUnit','entryRestFactor','countParts','assumedZero'])delete base[k];
- const cost=E().build({inventory:doc,pricing:ctx.pricing}).costAt(itemId,date);
+ const cost=(model||E().build({inventory:doc,pricing:ctx.pricing})).costAt(itemId,date);
  const line={...base,ingredientId:itemId,itemNameSnapshot:i.name,itemCodeSnapshot:i.code||'',unitSnapshot:unitName(i),actual,expected:actual,variance:0,variancePercent:0,varianceValueToman:0,isOpeningBaseline:true,...(Number.isFinite(cost)?{unitCost:cost}:{}),...(u.factor!==1?{entryQuantity:q,entryUnit:u.name,entryUnitFactor:u.factor}:{}),editedAt:ctx.at,editedBy:ctx.actor};
  const before=r3(old.reduce((a,l)=>a+N(l.actual),0)),rec=(s,o)=>{s.revisionHistory=A(s.revisionHistory);s.revisionHistory.push({id:uid('STR',s.revisionHistory),kind:'opening-line-edited',at:ctx.at,by:ctx.actor,reason,added:[],replaced:[],removed:[],...o});s.updatedAt=ctx.at;s.updatedBy=ctx.actor};
  for(const s of holders){const rm=s.lines.filter(l=>l.ingredientId===itemId);s.lines=s.lines.filter(l=>l.ingredientId!==itemId);if(s===target){s.lines.push(line);rec(s,{replaced:rm.map(clone)})}else{rec(s,{removed:rm.map(clone),movedTo:target.id});if(!s.lines.length&&!A(s.preparedLines).length)Object.assign(s,{status:'void',voidReason:'قلم به شمارش افتتاحیهٔ دیگر منتقل شد: '+reason,voidedAt:ctx.at,voidedBy:ctx.actor})}}
  if(!holders.includes(target)){target.lines=A(target.lines);target.lines.push(line);rec(target,{added:[itemId]})}
  if(target.coverage)target.coverage={...target.coverage,counted:target.lines.length};
  ctx.auditExtra={entityId:target.id,date,itemId,before:old.map(clone),after:clone(line),reason};return{id:target.id,name:i.name,before,after:actual,added:!old.length}}
+
+/* BL-140 completing the opening count from a sheet (owner 1405/09/14: the 08/01 morning count was on paper): many items in
+   one save, each like editOpeningLine (added, or replaced with the old line in the count's revision history). Entries come
+   from the count form: {itemId, quantity, unit, rest} or {itemId, parts:[{place, quantity, unit}]}; everything is turned into
+   the base unit and added up. An empty entry is skipped. openingInfo = countInfo for the opening (prefill of the form). */
+function openingInfo(doc,date){date=D(date);const same=A(doc.stocktakes).filter(s=>openingRec(s)&&D(s.date)===date);return{later:[],same,counted:new Map(same.flatMap(s=>A(s.lines).map(l=>[l.ingredientId,{st:s,line:l}])))}}
+function addOpeningLines(doc,ctx,{date,entries,reason}){date=D(date);reason=S(reason)||'تکمیل شمارش افتتاحیه از برگهٔ شمارش';if(!A(doc.stocktakes).some(s=>openingRec(s)&&D(s.date)===date))throw Error(`در ${date} شمارش افتتاحیه ثبت نشده است`);
+ const ing=ingredients(ctx.pricing),M=E().build({inventory:doc,pricing:ctx.pricing}),out={added:0,replaced:0,skipped:0};
+ for(const [k,x] of A(entries).entries()){const i=ing.get(S(x.itemId));if(!stockItem(i))throw Error(`ردیف ${k+1}: کالای انبار فعال نیست`);
+  const parts=x.parts?A(x.parts):[{quantity:x.quantity,unit:x.unit},...(S(x.rest)?[{quantity:x.rest,unit:smallestUnit(i).name}]:[])];let tot=0,n=0;
+  for(const p of parts){if(S(p.quantity)==='')continue;const u=unitsOf(i).find(z=>z.name===S(p.unit))||unitsOf(i)[0],q=N(p.quantity);if(!(q>=0))throw Error(`«${i.name}»: مقدار باید عدد نامنفی باشد`);tot+=q*u.factor;n++}
+  if(!n){out.skipped++;continue}const r=editOpeningLine(doc,{...ctx},{date,itemId:i.id,quantity:String(r3(tot)),unit:unitName(i),reason,model:M});if(r.added)out.added++;else out.replaced++}
+ if(!out.added&&!out.replaced)throw Error('حداقل یک مقدار وارد کنید');
+ ctx.auditExtra={date,reason,added:out.added,replaced:out.replaced,items:A(entries).map(x=>x.itemId)};return out}
 
 /* catalog clean-up: before items are deleted, their count lines that are all zero are removed from the counts (each count
    keeps them in revisionHistory, kind item-deleted); a count left without lines becomes void. Lines with a quantity are
@@ -644,6 +658,6 @@ function bevInflowGaps(doc,{from,to,itemIds}={}){const ids=new Set(A(itemIds).ma
   const v=l?l.inflow:undefined;if(l&&v!==null&&v!==undefined&&S(v)!=='')continue;out.push({date:d,itemId:id,issued:Math.round(q*1000)/1000,state:!rec?'noRecord':!l?'noLine':'empty'})}
  return out.sort((x,y)=>y.date.localeCompare(x.date)||x.itemId.localeCompare(y.itemId))}
 
-window.InvWrite={setBevRoles,bevInflowGaps,BEV_ROLE_KEYS,addPartCount,saveDayReview,DAY_REVIEW,DAY_BEV,issuedOn,syncBevInflow,bevSalesOn,bevSalesQty,syncBevSales,closedStore,closedStoreIds,saveClosedStore,addIssues,voidIssue,changeBaseUnitStock,ownLevel,editOpeningLine,startFreshPlan,startFresh,startFreshPrices,startFreshRollbackPlan,rollbackStartFresh,rollbackStartFreshPrices,resetCountsPlan,resetCounts,rollbackResetCounts,lastSetupOp:lastOp,COUNT_PLACES,countPlaces,saveCountPlaces,mergeStock,stdUnits,CYCLE_DEF,cycleSettings,saveCycleSettings,abcClasses,lastCountDates,cycleDue,suggestReorder,saveDayCheck,DAY_NONE_KEYS,useUnitOf,countUnitOf,smallestUnit,toBase,REVIEW_LABELS,hasVariance,countLinesOf,countMetrics,reviewOf,reviewCountLine,lastClosure,closeCount,reopenCount,removeZeroCountLines,removeCountLine,LEVELS,levelOf,saveControlLevels,saveFryerSettings,saveReorderPoints,EVENT_LABELS,AUTH_TYPES,SHIFTS,state,canonical,content,uid,unitsOf,unitName,stockItem,trackedItems,purchaseUnitsOf,mainLocation,closedPeriod,oilSettings,countInfo,receiptWarnings,receiptLines,
+window.InvWrite={openingInfo,addOpeningLines,setBevRoles,bevInflowGaps,BEV_ROLE_KEYS,addPartCount,saveDayReview,DAY_REVIEW,DAY_BEV,issuedOn,syncBevInflow,bevSalesOn,bevSalesQty,syncBevSales,closedStore,closedStoreIds,saveClosedStore,addIssues,voidIssue,changeBaseUnitStock,ownLevel,editOpeningLine,startFreshPlan,startFresh,startFreshPrices,startFreshRollbackPlan,rollbackStartFresh,rollbackStartFreshPrices,resetCountsPlan,resetCounts,rollbackResetCounts,lastSetupOp:lastOp,COUNT_PLACES,countPlaces,saveCountPlaces,mergeStock,stdUnits,CYCLE_DEF,cycleSettings,saveCycleSettings,abcClasses,lastCountDates,cycleDue,suggestReorder,saveDayCheck,DAY_NONE_KEYS,useUnitOf,countUnitOf,smallestUnit,toBase,REVIEW_LABELS,hasVariance,countLinesOf,countMetrics,reviewOf,reviewCountLine,lastClosure,closeCount,reopenCount,removeZeroCountLines,removeCountLine,LEVELS,levelOf,saveControlLevels,saveFryerSettings,saveReorderPoints,EVENT_LABELS,AUTH_TYPES,SHIFTS,state,canonical,content,uid,unitsOf,unitName,stockItem,trackedItems,purchaseUnitsOf,mainLocation,closedPeriod,oilSettings,countInfo,receiptWarnings,receiptLines,
  addReceipts,voidReceipt,editReceipt,addEvent,voidEvent,editEvent,voidCountDate,addOilChange,addCount,findEvent,edit,affectedFrom,recalcCounts,zeroFillPlan,zeroFill,lastZeroFill,zeroFillRollbackPlan,zeroFillRollback,saveBeverageItems,paymentOptions,savePaymentOptions};
 })();
