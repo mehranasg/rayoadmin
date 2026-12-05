@@ -142,6 +142,7 @@ app/
 - `menu-write.js`: `mergeScore(a,b)` (۰ یا ۲ تا ۳) و `mergeSuggestions(doc,inv,{onHand})`. `catalog-real.js`: بخش «پیشنهاد ادغام» در `cleanupForm` (`data-mg`)؛ `mergeForm(ids,{keep,then})` و `runMerge({…,then})`. آزمون `tests/qa_template_merge_suggest.js`؛ probe `tools/probes/cleanup-merge.js`.
 
 ## قیمت فاکتور، ورودی نوشیدنی و حوالهٔ دیرثبت (BL-103 تا BL-105)
+- BL-137: `menu-write.js`: `carryPricePlan(doc,old)`، `carryPrices(doc,ctx,{ids,old})`. `catalog-real.js`: `carryPriceForm` (`CatalogReal.carryPrices`) کاتالوگ مسیر `RayoData` را با `fetch` فقط می‌خواند؛ یادداشت بالای کاتالوگ.
 - BL-128: `menu-write.js`: `unitsPlan(doc,{rows,priceMode})` (پیش‌نمایش و خطاها) و `bulkUnits(doc,ctx,{rows,priceMode})`. `catalog-real.js`: `bulkUnitsForm` از دکمهٔ «واحدها» (`data-bk="units"`) در نوار انتخاب.
 - BL-134: `report-core.js`: `CONS_TYPES`، `CONS_RULES`، `consumablePurchases(inv,pricing,{from,to,costAt})`، `consumables({months,items,purchases,cfg,warn,critical})`. `inventory-real.js`: زیرتب `ops` در `cmReal` (`opsData` با کش `cmS.opsKey`، `opsReal`، `cntCov`).
 - BL-133: `inventory-write.js`: `setBevRoles(doc,ctx,{date,roles})`، `bevInflowGaps(doc,{from,to,itemIds})`. `inventory-real.js`: `bevRolesFill` و `bevGaps` از `bevCfg.onLoaded` (فقط پنل، نه اپ پرسنل)؛ ذخیرهٔ افراد با `W.edit` بدون `P.render` تا ورودی‌های ذخیره‌نشدهٔ جدول بمانند. `beverage-control.js` دست نخورده (`qa_template_beverage_sync`).
