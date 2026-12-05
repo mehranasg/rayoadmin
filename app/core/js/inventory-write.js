@@ -400,7 +400,8 @@ function startFreshPrices(pdoc,ctx,{cutoff,reason,operationId}){const plan=start
  for(const x of plan.ingredients){const i=A(pdoc.ingredients).find(v=>v.id===x.id);Object.assign(i,{lastPurchasePriceToman:0,lastPurchaseDate:'',lastPurchaseSource:'',lastPurchaseInvoiceId:''})}
  for(const [index,id] of plan.history){const h=freshRec(pdoc.ingredientPriceHistory,index,id);Object.assign(h,{isVoided:true,voidReason:S(reason),voidedAt:ctx.at,voidedBy:ctx.actor,voidedByOperation:operationId})}
  ctx.auditExtra={operationId,cutoff:plan.cutoff,reason:S(reason),ingredients:plan.ingredients,history:plan.history};return{ingredients:plan.ingredients.length,history:plan.history.length}}
-const lastOp=(doc,action)=>A(doc?.changeLog).filter(e=>e.action===action&&!e.revertedAt&&S(e.operationId)).at(-1)||null;
+// purgedAt: the records of that operation were physically removed later (tools/purge-before.cjs); nothing to roll back
+const lastOp=(doc,action)=>A(doc?.changeLog).filter(e=>e.action===action&&!e.revertedAt&&!e.purgedAt&&S(e.operationId)).at(-1)||null;
 function startFreshRollbackPlan(inv,pricing){const entry=lastOp(inv,'INVENTORY_START_FROM_DATE');if(!entry)return null;const op=entry.operationId,priceEntry=A(pricing?.changeLog).filter(e=>e.action==='PRICES_RESET_FOR_INVENTORY_START'&&e.operationId===op&&!e.revertedAt).at(-1)||null;
  const records=A(entry.changes).reduce((a,g)=>a+A(g.rows).filter(([index,id])=>freshRec(inv[g.collection],index,id)?.voidedByOperation===op).length,0);return{entry,priceEntry,records,prices:A(priceEntry?.ingredients).length}}
 function rollbackStartFresh(doc,ctx){const entry=lastOp(doc,'INVENTORY_START_FROM_DATE');if(!entry)throw Error('شروع دوباره‌ای برای بازگردانی نیست');const op=entry.operationId;let restored=0,skipped=0;
