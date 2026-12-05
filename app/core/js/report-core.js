@@ -20,13 +20,13 @@ const growth=(now,base)=>N(base)?(N(now)-N(base))/Math.abs(N(base))*100:null;
 
 /* ---------- profit and loss of a period ----------
    rows: [{k, r}] — r is the month's FinanceWrite.pnl result. */
-const PNL_SUMS=['grossSales','vat','sales','otherIncome','income','materials','staffMeal','payroll','expenseTotal','costs','beforeReserve','reserve','profit'];
+const PNL_SUMS=['grossSales','vat','vatShare','salesExVat','sales','waste','materialsNet','otherIncome','income','materials','staffMeal','payroll','expenseTotal','costs','beforeReserve','reserve','profit'];
 function sumPnl(rows){const t={};for(const f of PNL_SUMS)t[f]=rows.reduce((s,o)=>s+N(o.r?.[f]),0);
  t.materialParts={std:0,waste:0,shortage:0};const by=new Map;
  for(const o of rows){for(const p of ['std','waste','shortage'])t.materialParts[p]+=N(o.r?.materialParts?.[p]);for(const e of A(o.r?.expenses))by.set(e.category,(by.get(e.category)||0)+N(e.amount))}
  t.expenses=[...by].map(([category,amount])=>({category,amount})).sort((a,b)=>b.amount-a.amount);
- t.gross=t.sales-t.materials;t.totalCost=t.costs+t.reserve;t.pct=a=>t.sales?a/t.sales*100:null;
- t.months=rows.map(o=>{const r=o.r||{},cost=N(r.costs)+N(r.reserve);return{k:o.k,sales:N(r.sales),materials:N(r.materials),payroll:N(r.payroll),staffMeal:N(r.staffMeal),other:N(r.expenseTotal),reserve:N(r.reserve),cost,profit:N(r.profit),margin:N(r.sales)?N(r.profit)/N(r.sales)*100:null,flags:A(r.flags),noSales:!(N(r.grossSales)>0)}});
+ t.gross=t.sales-t.materials;t.totalCost=t.costs+t.reserve;t.pct=a=>t.salesExVat?a/t.salesExVat*100:null;t.vatPercent=N(rows.find(o=>o.r?.vatPercent)?.r?.vatPercent);
+ t.months=rows.map(o=>{const r=o.r||{},cost=N(r.costs)+N(r.reserve);return{k:o.k,sales:N(r.sales),salesExVat:N(r.salesExVat),materials:N(r.materials),payroll:N(r.payroll),staffMeal:N(r.staffMeal),other:N(r.expenseTotal),reserve:N(r.reserve),cost,profit:N(r.profit),margin:N(r.salesExVat)?N(r.profit)/N(r.salesExVat)*100:null,flags:A(r.flags),noSales:!(N(r.grossSales)>0)}});
  t.withSales=t.months.filter(m=>!m.noSales).length;t.flagged=t.months.filter(m=>m.noSales||m.flags.length).length;t.complete=t.flagged===0;
  return t}
 
@@ -93,7 +93,7 @@ function targetLevel(pct,target){if(pct===null||pct===undefined||!Number.isFinit
    (finance.settings.costHeads.map), else by name (HEAD_RULES), else «سایر». Defaults are common restaurant rules of
    thumb, not an official standard; the owner sets them. Before costHeads is saved, the old single targets (costTargets)
    give the upper bound of materials, payroll and total cost. */
-const COST_HEADS=[{id:'materials',label:'بهای مواد',min:28,max:35,src:'materials'},{id:'payroll',label:'حقوق، دستمزد و بیمه',min:25,max:32,src:'payroll'},{id:'staffMeal',label:'غذای پرسنل',min:1,max:2,src:'staffMeal'},
+const COST_HEADS=[{id:'materials',label:'بهای مواد',min:28,max:35,src:'materialsNet'},{id:'waste',label:'پرت و ضایعات',min:1,max:2,src:'waste'},{id:'payroll',label:'حقوق، دستمزد و بیمه',min:25,max:32,src:'payroll'},{id:'staffMeal',label:'غذای پرسنل',min:1,max:2,src:'staffMeal'},
  {id:'rent',label:'اجاره',min:6,max:10},{id:'energy',label:'انرژی (آب، برق، گاز)',min:2,max:5},{id:'repair',label:'تعمیر و نگهداری',min:1,max:2},{id:'marketing',label:'تبلیغات و بازاریابی',min:2,max:4},
  {id:'packaging',label:'بسته‌بندی و یک‌بارمصرف',min:1,max:3},{id:'cleaning',label:'شوینده و بهداشتی',min:0.5,max:1.5},{id:'fees',label:'کارمزد فروش آنلاین و بانکی',min:0,max:5},{id:'other',label:'سایر هزینه‌ها',min:0,max:5},
  {id:'reserve',label:'ذخیرهٔ مالیات عملکرد',min:null,max:null,src:'reserve',noTarget:1}];
@@ -111,9 +111,10 @@ function costHeads(fin){const s=fin?.settings?.costHeads||{},old=s.heads?null:fi
 // the head of an expense category: the owner's choice, else by its name, else «سایر»
 function headOf(cfg,category){const c=S(category);if(cfg.map[c])return cfg.map[c];for(const [re,id] of HEAD_RULES)if(re.test(c)&&cfg.heads.some(h=>h.id===id))return id;return'other'}
 // amounts per head of one month (LedgerReal.monthPnl) or a period sum (sumPnl); prime = materials + payroll heads
-function headValues(r,cfg){const v={},cats={};for(const h of cfg.heads)v[h.id]=0;for(const h of cfg.heads)if(h.src)v[h.id]+=N(r?.[h.src]);
+function headValues(r,cfg){const v={},cats={};for(const h of cfg.heads)v[h.id]=0;for(const h of cfg.heads)if(h.src)v[h.id]+=h.src==='materialsNet'&&!(r&&'materialsNet' in r)?N(r?.materials):N(r?.[h.src]);
  for(const e of A(r?.expenses)){const id=headOf(cfg,e.category);v[id]=(v[id]||0)+N(e.amount);(cats[id]=cats[id]||[]).push(S(e.category))}
- const total=cfg.heads.reduce((s,h)=>s+v[h.id],0);return{sales:N(r?.sales),v,cats,prime:v.materials+v.payroll,total,profit:N(r?.profit)}}
+ // sales = the base of the % (sales without VAT, BL-131); prime = materials + waste + payroll
+ const total=cfg.heads.reduce((s,h)=>s+v[h.id],0);return{sales:r&&'salesExVat' in r?N(r.salesExVat):N(r?.sales),v,cats,prime:v.materials+N(v.waste)+v.payroll,total,profit:N(r?.profit)}}
 /* level of a % against a band: ok inside (or below, «low», for a cost), warning up to the larger of 1 point and 10% of
    the bound past it, over beyond; for profit (up) the bound is the minimum */
 function bandLevel(pct,b){if(pct===null||pct===undefined||!Number.isFinite(pct)||!b||b.max===null||b.max===undefined)return'na';

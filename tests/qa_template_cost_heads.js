@@ -20,6 +20,12 @@ const throws=(f,re,m)=>{try{f();ok(false,m+' (no error)')}catch(e){ok(re.test(e.
  ok(h('شهرداری')==='other'&&h('آبمیوه‌گیری')==='other'&&h('پوشاک کارکنان')==='other','unknown → other (no partial-word match for آب and نان)');
  const m=RC.costHeads({settings:{costHeads:{heads:[],map:{'بیمه':'other','x':'nope'},prime:{min:50,max:60},total:{min:80,max:90},profit:{min:10,max:20}}}});
  ok(RC.headOf(m,'بیمه')==='other'&&!('x' in m.map),'owner map wins; unknown head ignored')}
+// 3b. BL-131: waste is its own head (materials without waste); the % base is the sales without VAT
+{const c=RC.costHeads({settings:{}}),FWp=global.window&&window.FinanceWrite;
+ ok(c.heads[1].id==='waste'&&c.heads[0].src==='materialsNet','waste head after materials');
+ const v=RC.headValues({sales:1100,salesExVat:1000,materials:330,materialsNet:300,waste:30,payroll:250,expenses:[]},c);ok(v.sales===1000&&v.v.materials===300&&v.v.waste===30&&v.prime===580,'waste apart; prime keeps it; base = sales without VAT');
+ const t=RC.sumPnl([{k:'a',r:{grossSales:1100,sales:1100,vat:0,vatShare:100,salesExVat:1000,vatPercent:10,profit:100}},{k:'b',r:{grossSales:2200,sales:2200,vat:0,vatShare:200,salesExVat:2000,vatPercent:10,profit:300}}]);
+ ok(t.salesExVat===3000&&t.vatShare===300&&Math.round(t.pct(t.profit))===13&&t.vatPercent===10&&t.months[1].margin===15,'period sum: base without VAT')}
 // 3. values per head of a month
 {const c=RC.costHeads({settings:{}}),r={sales:1000,materials:300,payroll:250,staffMeal:15,reserve:25,profit:200,expenses:[{category:'اجاره',amount:80},{category:'برق',amount:20},{category:'آب',amount:10},{category:'بیمه',amount:50},{category:'شهرداری',amount:50}]};
  const v=RC.headValues(r,c);ok(v.v.rent===80&&v.v.energy===30&&v.v.payroll===300&&v.v.other===50&&v.v.reserve===25,'grouped');ok(v.prime===600&&v.total===800&&v.profit===200&&v.cats.energy.join()==='برق,آب','prime, total, profit, categories')}

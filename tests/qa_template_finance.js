@@ -81,7 +81,7 @@ ok(fin.entries.length===5&&fin.obligations.length===4,'nothing removed (voided r
  ok(r.expenses.length===2&&r.expenseTotal===110000000&&Math.round(r.reserve)===25000000,'other expenses by category (zero lines dropped); 2.5% reserve of net sales');
  ok(Math.round(r.profit)===1000000000+5000000-330000000-15000000-250000000-110000000-25000000&&Math.round(r.pct(r.materials))===33,'profit and percentages of net sales');
  ok(r.flags.some(f=>/قطعی نشده/.test(f))&&!r.flags.some(f=>/شمارش/.test(f)),'flags: payroll not final');
- const r2=FW.pnl({grossSales:110,vatPercent:10,vatIncluded:false,material:{std:null},payroll:null});ok(r2.vat===0&&r2.sales===110&&r2.flags.length===3,'VAT not included; missing material, count and payroll flagged')}
+ const r2=FW.pnl({grossSales:110,vatPercent:10,vatIncluded:false,material:{std:null},payroll:null});ok(r2.vat===0&&r2.sales===110&&r2.vatShare===10&&r2.salesExVat===100&&r2.pct(50)===50&&r2.flags.length===3,'VAT not included; missing material, count and payroll flagged')}
 // latest ingredient prices (menu-write)
 {global.window.InvEngine={CAL:{today:'1405/08/18'},D:s=>{const q=String(s).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);return q?`${q[1]}/${q[2].padStart(2,'0')}/${q[3].padStart(2,'0')}`:''}};
  eval(fs.readFileSync(path.join(__dirname,'../app/core/js/menu-write.js'),'utf8'));const MW=window.MenuWrite;

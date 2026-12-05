@@ -144,8 +144,11 @@ function pnl(x){const g=Math.max(0,N(x.grossSales)),v=Math.max(0,N(x.vatPercent)
  if(std===null)flags.push('بهای مواد فروش حساب نشد (فایل فروش یا رسپی نیست)');if(!(N(mat.coverage)>0))flags.push('مغایرت انبار حساب نشد (شمارش ابتدا و انتهای ماه نیست)');
  const pay=x.payroll?N(x.payroll.net):0;if(!x.payroll)flags.push('حقوق این ماه در نرم‌افزار حساب نمی‌شود (قبل از شروع حقوق)');else if(x.payroll.state!=='closed')flags.push('حقوق این ماه قطعی نشده؛ عدد حقوق ممکن است تغییر کند');
  const meal=N(x.staffMeal?.total),exp=A(x.expenses).filter(e=>N(e.amount)),expTotal=exp.reduce((s,e)=>s+N(e.amount),0),other=N(x.otherIncome),reserve=sales*Math.max(0,N(x.reservePercent))/100;
- const income=sales+other,costs=materials+meal+pay+expTotal,before=income-costs,profit=before-reserve,pct=a=>sales?a/sales*100:null;
- return{grossSales:g,vat,sales,otherIncome:other,income,materials,materialParts:{std:std||0,waste:N(mat.waste),shortage},staffMeal:meal,payroll:pay,expenses:exp.sort((a,b)=>N(b.amount)-N(a.amount)),expenseTotal:expTotal,costs,beforeReserve:before,reserve,profit,pct,flags}}
+ // BL-131: when VAT is not subtracted (cash-report months, BL-121) it is still inside the sales: vatShare shows it and
+ // salesExVat (sales without VAT) is the base of every cost %; profit is unchanged
+ const vatShare=vat||g*v/(100+v),salesExVat=g-vatShare;
+ const income=sales+other,costs=materials+meal+pay+expTotal,before=income-costs,profit=before-reserve,pct=a=>salesExVat?a/salesExVat*100:null;
+ return{grossSales:g,vat,vatPercent:v,vatShare,salesExVat,sales,otherIncome:other,waste:N(mat.waste),materialsNet:materials-N(mat.waste),income,materials,materialParts:{std:std||0,waste:N(mat.waste),shortage},staffMeal:meal,payroll:pay,expenses:exp.sort((a,b)=>N(b.amount)-N(a.amount)),expenseTotal:expTotal,costs,beforeReserve:before,reserve,profit,pct,flags}}
 /* ---------- accounts (stage 7c): where the money is ----------
    Owner: every card machine goes to one bank account (settings.posAccountKey); card-to-card and cash of the cash report
    go to the cards / people defined in the cash settings. Movements (toman): cash reports (card machines → POS account,
