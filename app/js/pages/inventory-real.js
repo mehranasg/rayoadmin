@@ -507,12 +507,12 @@ const BEV=()=>window.RayoBeverageControl;
 function bevItems(){const ids=A(raw().inventory?.settings?.beverageControl?.itemIds);return ids.map(id=>M().ing.get(id)).filter(Boolean).map(i=>({id:i.id,name:i.name,unit:i.recipeUnit||'عدد'}))}
 // staff app: bevCfg({staff}) — whoever enters a count becomes that step's counter (autoRoles, like the legacy staff panel)
 function bevCfg(o={}){return{title:'',autoRoles:!!o.staff,items:bevItems,people:()=>A(window.PeopleReal?.doc?.()?.personnel).filter(p=>p.status==='فعال').map(p=>({id:p.id,name:p.name})),
- load:()=>io.load(),onLoaded:doc=>setTimeout(()=>bevPrefill(doc),0),
+ load:()=>io.load(),onLoaded:doc=>setTimeout(()=>{bevPrefill(doc);if(!o.staff){bevRolesFill(doc);bevGaps(doc)}},0),
  // same save as the gateway: token + time, POST, then the table compares the reloaded lines (savedMatches)
  save:async d=>{d.meta=d.meta&&typeof d.meta==='object'?d.meta:{};d.meta.serverSaveToken=`INVENTORY-${Date.now()}-${Math.random().toString(36).slice(2,10)}`;d.meta.updatedAt=new Date().toISOString();await io.save(d);return io.load()},
  onSaved:d=>{IC.attach({...raw(),inventory:d,source:'live'});setTimeout(()=>{const h=document.getElementById('rvHost');if(h)IC.render('bev',h,()=>P.go('#/inventory/reports'))},0);bevFollow(d);o.onSaved&&o.onSaved(d)},
  actor:()=>o.staff?{type:'staff',personnelId:o.staff.personnelId,name:o.staff.name}:{type:'admin',personnelId:'',name:ses('rayo_admin_user')},canEdit:()=>'',toast:(m,e)=>P.toast(m,e?'alert-triangle':'check'),confirm:m=>Promise.resolve(window.confirm(m))}}
-function bevReal(){const items=bevItems();return srcLine()+(canWrite()?(items.length?P.card({title:'ثبت کنترل روزانهٔ نوشیدنی',sub:'همان جدول پنل فعلی و پنل پرسنل؛ خانهٔ خالی یعنی «وارد نشده» و نبودِ کالا را «۰» بنویسید',flush:1,body:'<div id="bevEntry" style="padding:var(--s3)"></div>'}):P.note('فهرست نوشیدنی‌های کنترل روزانه تعریف نشده است؛ در «تنظیمات» انبار انتخاب کنید.','info')):'')+'<div class="mt" id="rvHost"></div>'}
+function bevReal(){const items=bevItems();return srcLine()+(canWrite()?(items.length?P.card({title:'ثبت کنترل روزانهٔ نوشیدنی',sub:'همان جدول پنل فعلی و پنل پرسنل؛ خانهٔ خالی یعنی «وارد نشده» و نبودِ کالا را «۰» بنویسید',flush:1,body:'<div id="bevGaps" style="padding:var(--s3) var(--s3) 0"></div><div id="bevRoles" style="padding:var(--s3) var(--s3) 0"></div><div id="bevEntry" style="padding:var(--s3)"></div>'}):P.note('فهرست نوشیدنی‌های کنترل روزانه تعریف نشده است؛ در «تنظیمات» انبار انتخاب کنید.','info')):'')+'<div class="mt" id="rvHost"></div>'}
 /* closed storeroom (BL-087): after the beverage table has its saved values, an empty «ورودی روز» gets the day's issues
    from the storeroom (the storekeeper's STORE_ISSUE); a number already there is kept and only compared */
 /* BL-104: a beverage saved with an empty «ورودی روز» while the storeroom issued it that day (single-item form, or issues
@@ -540,6 +540,23 @@ function bevDateWire(h){const el=h.querySelector('#rbtDate'),T=BEV()?.table;if(!
  el.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();go()}});
  el.addEventListener('input',()=>{clearTimeout(tm);if(BEV().normDate(el.value))tm=setTimeout(go,350)});
  const want=window.__bevDate;if(want){window.__bevDate='';setTimeout(()=>{el.value=want;T.setDate(want)},0)}}
+/* BL-133: «افراد این روز» above the table (the shared table has them only in the single-item form): morning counter, night
+   counter, storekeeper of the table's date, saved on their own (InvWrite.setBevRoles); and the days of the last 60 with a
+   storeroom issue of a beverage but no «ورودی روز» (InvWrite.bevInflowGaps), each opening that day in the table. */
+const BEV_ROLES=[['morningCounter','شمارندهٔ صبح'],['nightCounter','شمارندهٔ شب'],['storekeeper','انباردار']];
+const bevDateNow=()=>E.D(P.en(document.getElementById('rbtDate')?.value||''));
+function bevRolesFill(doc){const h=document.getElementById('bevRoles'),d=bevDateNow();if(!h||!d)return;const rec=A(doc?.beverageDailyControls).find(r=>r&&r.status!=='void'&&E.D(r.date)===d),cur=rec?.roles||{},ppl=bevCfg().people();
+ const opt=(k)=>{const p=cur[k],list=ppl.slice();if(p?.personnelId&&!list.some(x=>x.id===p.personnelId))list.unshift({id:p.personnelId,name:p.name||p.personnelId});return'<option value="">انتخاب نشده</option>'+list.map(x=>`<option value="${esc(x.id)}" ${x.id===p?.personnelId?'selected':''}>${esc(x.name)}</option>`).join('')};
+ h.innerHTML=`<div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end"><b style="align-self:center">افراد ${fa(d)}</b>${BEV_ROLES.map(([k,l])=>`<label class="field" style="min-width:150px;margin:0"><span style="font-size:12px">${l}</span><select class="select" data-bvr="${k}" data-was="${esc(cur[k]?.personnelId||'')}">${opt(k)}</select></label>`).join('')}<button class="btn btn-secondary btn-sm" id="bvrSave" disabled>${P.ic('user-check')}ذخیرهٔ افراد</button><small class="muted" style="align-self:center">برای همهٔ نوشیدنی‌های این تاریخ؛ جدا از جدول ذخیره می‌شود${ppl.length?'':' · فهرست پرسنل هنوز بارگذاری نشده'}</small></div>`;
+ const btn=h.querySelector('#bvrSave'),dirty=()=>[...h.querySelectorAll('[data-bvr]')].filter(x=>x.value!==x.dataset.was);
+ h.onchange=()=>{const n=dirty().length;btn.disabled=!n;btn.className='btn btn-sm '+(n?'btn-primary':'btn-secondary')};
+ btn.onclick=()=>{const roles={};for(const x of dirty()){const id=x.value;roles[x.dataset.bvr]=id?{personnelId:id,name:ppl.find(p=>p.id===id)?.name||x.selectedOptions[0]?.text||id}:null}
+  // own save without P.render, so numbers typed in the table and not yet saved stay
+  btn.disabled=true;W.edit(io,{action:'BEVERAGE_ROLES_SET',details:{date:d,roles:Object.keys(roles)},mutate:(doc,c)=>W.setBevRoles(doc,c,{date:d,roles})}).then(({doc})=>{IC.attach({...raw(),inventory:doc,source:'live'});bevRolesFill(doc);P.toast(`افراد ${fa(d)} ذخیره شد`,'check')}).catch(e=>{btn.disabled=false;P.toast(e.message||'ذخیره انجام نشد','alert-triangle')})}}
+function bevGaps(doc){const h=document.getElementById('bevGaps');if(!h)return;const ids=bevItems().map(i=>i.id),g=W.bevInflowGaps(doc,{itemIds:ids,from:E.CAL.k(DAYS60())});if(!g.length){h.innerHTML='';return}
+ const nm=id=>M().ing.get(id)?.name||id,st={empty:'ورودی روز خالی',noLine:'ردیف ثبت نشده',noRecord:'روز ثبت نشده'},days=[...new Set(g.map(x=>x.date))];
+ h.innerHTML=P.note(`<b>حوالهٔ نوشیدنی هست ولی «ورودی روز» ثبت نشده: ${fa(g.length)} مورد در ${fa(days.length)} روز</b> (۶۰ روز اخیر). بدون «ورودی روز»، مغایرت آن روز کسری بزرگ نشان می‌دهد.<ul style="margin:6px 0;padding-inline-start:18px">${days.slice(0,10).map(d=>`<li><a href="#" data-bvg="${esc(d)}">${fa(d)}</a>: ${g.filter(x=>x.date===d).map(x=>`${esc(nm(x.itemId))} (حواله ${fa(x.issued)}، ${st[x.state]})`).join('، ')}</li>`).join('')}</ul>${days.length>10?`<small class="muted">و ${fa(days.length-10)} روز دیگر</small>`:''}<small class="muted" style="display:block">روی تاریخ بزنید تا جدول همان روز باز شود؛ «ورودی روز» از حواله پیشنهاد می‌شود، بررسی و ذخیره کنید.</small>`,'alert-triangle');
+ h.onclick=e=>{const a=e.target.closest('[data-bvg]');if(!a)return;e.preventDefault();const el=document.getElementById('rbtDate');if(el&&BEV()?.table){el.value=a.dataset.bvg;BEV().table.setDate(a.dataset.bvg);el.scrollIntoView({block:'center',behavior:'smooth'})}}}
 function bevMount(root){const h=P.$('#bevEntry',root);if(h&&BEV()?.table){if(!window.PeopleReal?.doc?.())window.PeopleReal?.load?.();h.innerHTML=BEV().table.html(bevCfg());bevDateWire(h)}IC.render('bev',P.$('#rvHost',root),()=>P.go('#/inventory/reports'))}
 
 /* ---------- inventory settings (stage 11): control levels, fryer oil, reorder points ---------- */

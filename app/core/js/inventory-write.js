@@ -622,6 +622,27 @@ function changeBaseUnitStock(doc,ctx,{id,from,to,k,oldLabels,changeId}){k=Number
  for(const t of A(doc.trackedIngredients)){if(t.ingredientId!==id)continue;mul(t,['initialStock','reorderPoint','targetStock']);c.tracked++}
  doc.unitChanges.push({id:changeId,ingredientId:id,from,to,k,at:ctx.at,by:ctx.actor,counts:c});ctx.auditExtra={entityId:id,from,to,k,changeId,counts:c};return{skipped:false,counts:c}}
 
-window.InvWrite={addPartCount,saveDayReview,DAY_REVIEW,DAY_BEV,issuedOn,syncBevInflow,bevSalesOn,bevSalesQty,syncBevSales,closedStore,closedStoreIds,saveClosedStore,addIssues,voidIssue,changeBaseUnitStock,ownLevel,editOpeningLine,startFreshPlan,startFresh,startFreshPrices,startFreshRollbackPlan,rollbackStartFresh,rollbackStartFreshPrices,resetCountsPlan,resetCounts,rollbackResetCounts,lastSetupOp:lastOp,COUNT_PLACES,countPlaces,saveCountPlaces,mergeStock,stdUnits,CYCLE_DEF,cycleSettings,saveCycleSettings,abcClasses,lastCountDates,cycleDue,suggestReorder,saveDayCheck,DAY_NONE_KEYS,useUnitOf,countUnitOf,smallestUnit,toBase,REVIEW_LABELS,hasVariance,countLinesOf,countMetrics,reviewOf,reviewCountLine,lastClosure,closeCount,reopenCount,removeZeroCountLines,removeCountLine,LEVELS,levelOf,saveControlLevels,saveFryerSettings,saveReorderPoints,EVENT_LABELS,AUTH_TYPES,SHIFTS,state,canonical,content,uid,unitsOf,unitName,stockItem,trackedItems,purchaseUnitsOf,mainLocation,closedPeriod,oilSettings,countInfo,receiptWarnings,receiptLines,
+/* BL-133: the people of a beverage day (morning counter, night counter, storekeeper) from the daily table of the panel — the
+   shared table (beverage-control.js, a copy of the legacy panel) has them only in the single-item form. roles = only the changed
+   keys, {personnelId,name} or null. The live record of the date gets them (a record without lines is created if the day has none);
+   same changeLog action text as the shared form. */
+const BEV_ROLE_KEYS=['morningCounter','nightCounter','storekeeper'];
+const bevPerson=v=>{const id=S(v?.personnelId),name=S(v?.name);return id||name?{personnelId:id,name}:null};
+function setBevRoles(doc,ctx,{date,roles}){date=D(date);if(!date)throw Error('تاریخ معتبر نیست');if(date>E().CAL.today)throw Error('تاریخ نمی‌تواند بعد از امروز باشد');
+ const keys=Object.keys(roles||{}).filter(k=>BEV_ROLE_KEYS.includes(k));if(!keys.length)throw Error('تغییری داده نشده است');
+ doc.beverageDailyControls=A(doc.beverageDailyControls);doc.changeLog=A(doc.changeLog);let rec=doc.beverageDailyControls.find(r=>r&&r.status!=='void'&&D(r.date)===date);
+ const key=p=>`${S(p?.personnelId)}|${S(p?.name)}`,cur=k=>bevPerson(rec?.roles?.[k]),ch=keys.filter(k=>key(cur(k))!==key(bevPerson(roles[k])));if(!ch.length)throw Error('تغییری داده نشده است');
+ if(!rec){rec={id:`BEV-${ctx.reqId||Date.now()}`,date,status:'posted',source:'admin',lines:[],createdAt:ctx.at,createdBy:ctx.actor};doc.beverageDailyControls.push(rec)}else{rec.updatedAt=ctx.at;rec.updatedBy=ctx.actor}
+ const before=Object.fromEntries(ch.map(k=>[k,cur(k)]));rec.roles={...(rec.roles||{})};for(const k of ch)rec.roles[k]=bevPerson(roles[k]);
+ ctx.auditExtra={entityId:rec.id,date,roles:ch.map(k=>({role:k,from:S(before[k]?.name),to:S(rec.roles[k]?.name)}))};return{id:rec.id,changed:ch}}
+/* BL-133: days on which the storeroom issued a beverage (STORE_ISSUE) but its «ورودی روز» is not entered: the saved line has an
+   empty inflow ('empty'), the beverage has no line that day ('noLine') or the day has no record ('noRecord'). */
+function bevInflowGaps(doc,{from,to,itemIds}={}){const ids=new Set(A(itemIds).map(S)),out=[],a=D(from)||'0000/00/00',b=D(to)||E().CAL.today,iss=new Map;
+ for(const m of A(doc?.inventoryMovements)){if(!m||m.movementType!=='STORE_ISSUE'||m.status==='void'||m.isArchived)continue;const d=D(m.date),id=S(m.ingredientId);if(!d||d<a||d>b||ids.size&&!ids.has(id))continue;const k=d+'|'+id;iss.set(k,(iss.get(k)||0)+N(m.quantity))}
+ for(const [k,q] of iss){const [d,id]=k.split('|'),rec=A(doc.beverageDailyControls).find(r=>r&&r.status!=='void'&&D(r.date)===d),l=A(rec?.lines).find(x=>x&&x.ingredientId===id);
+  const v=l?l.inflow:undefined;if(l&&v!==null&&v!==undefined&&S(v)!=='')continue;out.push({date:d,itemId:id,issued:Math.round(q*1000)/1000,state:!rec?'noRecord':!l?'noLine':'empty'})}
+ return out.sort((x,y)=>y.date.localeCompare(x.date)||x.itemId.localeCompare(y.itemId))}
+
+window.InvWrite={setBevRoles,bevInflowGaps,BEV_ROLE_KEYS,addPartCount,saveDayReview,DAY_REVIEW,DAY_BEV,issuedOn,syncBevInflow,bevSalesOn,bevSalesQty,syncBevSales,closedStore,closedStoreIds,saveClosedStore,addIssues,voidIssue,changeBaseUnitStock,ownLevel,editOpeningLine,startFreshPlan,startFresh,startFreshPrices,startFreshRollbackPlan,rollbackStartFresh,rollbackStartFreshPrices,resetCountsPlan,resetCounts,rollbackResetCounts,lastSetupOp:lastOp,COUNT_PLACES,countPlaces,saveCountPlaces,mergeStock,stdUnits,CYCLE_DEF,cycleSettings,saveCycleSettings,abcClasses,lastCountDates,cycleDue,suggestReorder,saveDayCheck,DAY_NONE_KEYS,useUnitOf,countUnitOf,smallestUnit,toBase,REVIEW_LABELS,hasVariance,countLinesOf,countMetrics,reviewOf,reviewCountLine,lastClosure,closeCount,reopenCount,removeZeroCountLines,removeCountLine,LEVELS,levelOf,saveControlLevels,saveFryerSettings,saveReorderPoints,EVENT_LABELS,AUTH_TYPES,SHIFTS,state,canonical,content,uid,unitsOf,unitName,stockItem,trackedItems,purchaseUnitsOf,mainLocation,closedPeriod,oilSettings,countInfo,receiptWarnings,receiptLines,
  addReceipts,voidReceipt,editReceipt,addEvent,voidEvent,editEvent,voidCountDate,addOilChange,addCount,findEvent,edit,affectedFrom,recalcCounts,zeroFillPlan,zeroFill,lastZeroFill,zeroFillRollbackPlan,zeroFillRollback,saveBeverageItems,paymentOptions,savePaymentOptions};
 })();
