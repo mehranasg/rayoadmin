@@ -143,6 +143,7 @@ app/
 
 ## قیمت فاکتور، ورودی نوشیدنی و حوالهٔ دیرثبت (BL-103 تا BL-105)
 - BL-128: `menu-write.js`: `unitsPlan(doc,{rows,priceMode})` (پیش‌نمایش و خطاها) و `bulkUnits(doc,ctx,{rows,priceMode})`. `catalog-real.js`: `bulkUnitsForm` از دکمهٔ «واحدها» (`data-bk="units"`) در نوار انتخاب.
+- BL-129: `purchase-write.js`: `linkPlan(inv,pricing,{win,tol})`، `linkReceipts(inv,ctx,{links})`، `unlinkReceipt(inv,ctx,{id,reason})`، `linkOne`؛ `editInvoice` پیوندهای `linkSource:'manual'` را بعد از `postStock` دوباره وصل می‌کند. `inventory-real.js`: `linkCard`، `linkForm`، `orphansView`، `unlinkForm`، `receiptMount`.
 - `purchase-write.js`: `packPrice` در `syncInvoicePrices`؛ `invoicePricePlan`، `fixInvoicePrices`، `rollbackInvoicePriceFix`، `lastPriceFix`. `catalog-real.js`: `priceFixNote`، `CatalogReal.priceFix/priceFixBack`. `purchase-real.js`: ردیف هم‌قیمت `data-same` ← `updateCatalogPrice:true`.
 - `inventory-write.js`: `syncBevInflow(doc,ctx,{dates,prev})` از `addIssues` و `voidIssue`؛ `inventory-real.js`: `bevFollow` در `bevCfg.onSaved` (ذخیرهٔ دوم)، رنگ تفاوت در `bevPrefill`، `issueWhen`/`issueWhenMount` در فرم حواله، ستون «زمان ثبت».
 - آزمون: `qa_template_invoice_price_pack.js`، `qa_template_closed_store.js`؛ probe: `tools/probes/price-bev-issue.js`.
