@@ -556,6 +556,27 @@ function syncBevInflow(doc,ctx,{dates,prev}={}){const want=dates?new Set(A(dates
    rec.revisions=[...A(rec.revisions),{kind:'line',ingredientId:l.ingredientId,line:clone(l),replacedAt:ctx.at,replacedBy:'حوالهٔ انبار ('+S(ctx.actor)+')'}].slice(-100);rec.lines[k]=next;
    out.push({date:d,itemId:l.ingredientId,name:S(l.itemNameSnapshot),from:empty?null:N(cur),to:iss})})}
  return out}
+/* beverage «فروش» from the sales files (BL-135): units sold of a beverage on a day = Σ items sold that day (Sepidz + Snapp)
+   × its recipe quantity of that beverage. A day needs a one-day file («daily»); a file of several days covering it (e.g. a
+   weekly Snapp entry) leaves only the beverages that file has in it without a number (multiBy), since its split over the days
+   is unknown. Same rules as the inflow: a line follows
+   when its sales are empty or still equal the value last taken from the files (salesFromFiles); a number typed by staff is
+   kept. dates → Map date → {daily, multiBy:Set ingredientId, sources:Set, by:Map ingredientId → units} */
+function bevSalesOn(doc,pricing,dates){const EN=E(),M=EN.build({inventory:doc,pricing}),out=new Map(A(dates).map(d=>[D(d),{date:D(d),daily:false,multiBy:new Set,sources:new Set,by:new Map}]));
+ for(const s of A(M.sales))for(let i=s.a;i<=s.b;i++){const o=out.get(EN.CAL.k(i));if(!o)continue;o.sources.add(s.src);const multi=s.a!==s.b;if(!multi)o.daily=true;
+  for(const l of A(s.lines))for(const rl of M.recipeAt(l.menuItemId,o.date)){if(multi){if(N(l.quantity)>0)o.multiBy.add(rl.ingredientId);continue}const q=M.gross(M.ing.get(rl.ingredientId),rl,N(l.quantity));if(Number.isFinite(q))o.by.set(rl.ingredientId,(o.by.get(rl.ingredientId)||0)+q)}}
+ return out}
+const bevSalesQty=(day,id)=>day&&day.daily&&!day.multiBy.has(id)?Math.round((day.by.get(id)||0)*1e6)/1e6:null;
+function syncBevSales(doc,ctx,{dates,pricing}){const ds=dates?A(dates).map(D).filter(Boolean):[...new Set(A(doc.beverageDailyControls).map(r=>D(r.date)).filter(Boolean))];if(!ds.length)return[];
+ const days=bevSalesOn(doc,pricing,ds),out=[],eq=(a,b)=>Math.abs(N(a)-N(b))<1e-9;
+ for(const rec of A(doc.beverageDailyControls)){if(!rec||rec.status==='void')continue;const d=D(rec.date),day=days.get(d);if(!day)continue;
+  rec.lines=A(rec.lines);rec.lines.forEach((l,k)=>{if(!l||!S(l.ingredientId))return;const val=bevSalesQty(day,l.ingredientId),cur=l.sales,empty=cur===null||cur===undefined||cur==='';
+   const synced=l.salesFromFiles!==undefined&&l.salesFromFiles!==null&&!empty&&eq(cur,l.salesFromFiles);if(!(empty||synced))return;
+   if(val===null){if(!synced)return}else if(!empty&&eq(cur,val)&&eq(l.salesFromFiles,val))return;
+   const next={...l,sales:val,updatedAt:ctx.at};if(val===null){delete next.salesFromFiles;delete next.salesFromFilesAt}else{next.salesFromFiles=val;next.salesFromFilesAt=ctx.at}
+   rec.revisions=[...A(rec.revisions),{kind:'line',ingredientId:l.ingredientId,line:clone(l),replacedAt:ctx.at,replacedBy:'فایل فروش ('+S(ctx.actor)+')'}].slice(-100);rec.lines[k]=next;
+   out.push({date:d,itemId:l.ingredientId,name:S(l.itemNameSnapshot),from:empty?null:N(cur),to:val})})}
+ return out}
 const prevIssued=(doc,pairs)=>new Map(pairs.map(([d,id])=>[D(d)+'|'+id,issuedOn(doc,d,id)]));
 
 /* ---------- base unit change with conversion (owner, BL-095; catalog side MenuWrite.changeBaseUnit) ----------
@@ -584,6 +605,6 @@ function changeBaseUnitStock(doc,ctx,{id,from,to,k,oldLabels,changeId}){k=Number
  for(const t of A(doc.trackedIngredients)){if(t.ingredientId!==id)continue;mul(t,['initialStock','reorderPoint','targetStock']);c.tracked++}
  doc.unitChanges.push({id:changeId,ingredientId:id,from,to,k,at:ctx.at,by:ctx.actor,counts:c});ctx.auditExtra={entityId:id,from,to,k,changeId,counts:c};return{skipped:false,counts:c}}
 
-window.InvWrite={saveDayReview,DAY_REVIEW,DAY_BEV,issuedOn,syncBevInflow,closedStore,closedStoreIds,saveClosedStore,addIssues,voidIssue,changeBaseUnitStock,ownLevel,editOpeningLine,startFreshPlan,startFresh,startFreshPrices,startFreshRollbackPlan,rollbackStartFresh,rollbackStartFreshPrices,resetCountsPlan,resetCounts,rollbackResetCounts,lastSetupOp:lastOp,COUNT_PLACES,countPlaces,saveCountPlaces,mergeStock,stdUnits,CYCLE_DEF,cycleSettings,saveCycleSettings,abcClasses,lastCountDates,cycleDue,suggestReorder,saveDayCheck,DAY_NONE_KEYS,useUnitOf,countUnitOf,smallestUnit,toBase,REVIEW_LABELS,hasVariance,countLinesOf,countMetrics,reviewOf,reviewCountLine,lastClosure,closeCount,reopenCount,removeZeroCountLines,removeCountLine,LEVELS,levelOf,saveControlLevels,saveFryerSettings,saveReorderPoints,EVENT_LABELS,AUTH_TYPES,SHIFTS,state,canonical,content,uid,unitsOf,unitName,stockItem,trackedItems,purchaseUnitsOf,mainLocation,closedPeriod,oilSettings,countInfo,receiptWarnings,receiptLines,
+window.InvWrite={saveDayReview,DAY_REVIEW,DAY_BEV,issuedOn,syncBevInflow,bevSalesOn,bevSalesQty,syncBevSales,closedStore,closedStoreIds,saveClosedStore,addIssues,voidIssue,changeBaseUnitStock,ownLevel,editOpeningLine,startFreshPlan,startFresh,startFreshPrices,startFreshRollbackPlan,rollbackStartFresh,rollbackStartFreshPrices,resetCountsPlan,resetCounts,rollbackResetCounts,lastSetupOp:lastOp,COUNT_PLACES,countPlaces,saveCountPlaces,mergeStock,stdUnits,CYCLE_DEF,cycleSettings,saveCycleSettings,abcClasses,lastCountDates,cycleDue,suggestReorder,saveDayCheck,DAY_NONE_KEYS,useUnitOf,countUnitOf,smallestUnit,toBase,REVIEW_LABELS,hasVariance,countLinesOf,countMetrics,reviewOf,reviewCountLine,lastClosure,closeCount,reopenCount,removeZeroCountLines,removeCountLine,LEVELS,levelOf,saveControlLevels,saveFryerSettings,saveReorderPoints,EVENT_LABELS,AUTH_TYPES,SHIFTS,state,canonical,content,uid,unitsOf,unitName,stockItem,trackedItems,purchaseUnitsOf,mainLocation,closedPeriod,oilSettings,countInfo,receiptWarnings,receiptLines,
  addReceipts,voidReceipt,editReceipt,addEvent,voidEvent,editEvent,voidCountDate,addOilChange,addCount,findEvent,edit,affectedFrom,recalcCounts,zeroFillPlan,zeroFill,lastZeroFill,zeroFillRollbackPlan,zeroFillRollback,saveBeverageItems,paymentOptions,savePaymentOptions};
 })();
