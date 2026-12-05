@@ -240,5 +240,37 @@ function storeParts(inv,M,{itemIds,storePlaces,startDate='',to}){const E=window.
  return out.sort((x,y)=>Math.abs(N(y.store?.value)+N(y.prod?.value))-Math.abs(N(x.store?.value)+N(x.prod?.value))||String(x.name).localeCompare(String(y.name),'fa'))}
 function trendOf(vals){const v=A(vals).map(N),n=v.length;if(n<3)return{dir:'na',pct:null};const mx=(n-1)/2,my=v.reduce((s,x)=>s+x,0)/n;let num=0,den=0;v.forEach((y,i)=>{num+=(i-mx)*(y-my);den+=(i-mx)**2});const slope=den?num/den:0,pct=my?slope/my*100:null;
  return{dir:pct===null?(slope>0?'up':'steady'):pct>5?'up':pct<-5?'down':'steady',pct,slope}}
-window.ReportCore={COST_HEADS,HEAD_SUMS,costHeads,headOf,headValues,bandLevel,materialCheck,storeSplit,storeOnHand,storeParts,bevLine,bevShort,bevBuckets,bevItems,bevMatrix,bevReconcile,trendOf,yoyKeys,COST_TARGETS,costTargets,targetLevel,targetCheck,cashPlan,prevKey,nextKey,span,growth,sumPnl,salesMonths,GROUPS,groupOf,salesSummary,entitySeries,payrollPeriod,payrollForecast,groupName};
+/* BL-134: general consumables (itemType OPERATIONAL_CONSUMABLE: detergent, bin bags, napkins…). They are not in recipes and are
+   rarely counted, so a month's use = its purchases: final invoice lines (line total) + direct receipts with no invoice (their price,
+   else the item's cost on the day, marked est). A receipt made by or linked to an invoice is that invoice line. */
+const CONS_TYPES=['OPERATIONAL_CONSUMABLE'];
+// item names of the cleaning head that the expense rules do not catch (HEAD_RULES are for expense groups)
+const CONS_RULES=[[/زباله|دستمال|دستکش|سفیدکننده|سفید کننده|جرم[‌\s]?گیر|مایع|پودر|اسکاچ|تی |جارو|کاغذ توالت|حوله/,'cleaning'],[/لیوان|نی |ظرف|کاسه|درب|ساک|کیسه فریزر|فویل|سلفون|جعبه|پاکت/,'packaging']];
+const finalInv=x=>!!x&&!['void','draft','pending','rejected','cancelled','لغوشده'].includes(x.status)&&!x.isArchived;
+function consumablePurchases(inv,pricing,{from,to,costAt}={}){const D=window.InvEngine.D,ing=new Set(A(pricing?.ingredients).filter(i=>CONS_TYPES.includes(i.itemType)).map(i=>i.id)),out=[],a=from||'0000/00/00',b=to||'9999/99/99';
+ for(const x of A(inv?.purchaseInvoices)){if(!finalInv(x))continue;const d=D(x.date);if(!d||d<a||d>b)continue;for(const l of A(x.lines))if(ing.has(l.ingredientId))out.push({itemId:l.ingredientId,date:d,value:N(l.lineTotalToman),src:'invoice',ref:x.id})}
+ for(const r of A(inv?.stockReceipts)){if(!r||['void','rejected'].includes(r.status)||S(r.invoiceId)||!ing.has(r.ingredientId))continue;const d=D(r.date);if(!d||d<a||d>b)continue;const own=N(r.totalPriceToman)||N(r.unitCostToman)*N(r.quantity);
+  out.push({itemId:r.ingredientId,date:d,value:own||(costAt?N(costAt(r.ingredientId,d))*N(r.quantity):0),src:'receipt',ref:r.id,est:!own})}
+ return out}
+/* Each item falls in a cost head by its group, then its name (HEAD_RULES: «شوینده و بهداشتی», «بسته‌بندی و یک‌بارمصرف»), else
+   «سایر اقلام مصرفی» (no band). months = [{key,label,from,to,sales (without VAT),invoices}] oldest → newest; the last is the one
+   shown. Per head and item: value, % of sales against the head's band (bandLevel), cost per sales receipt, and the month against
+   the average of up to 3 months before it — on cost per receipt when every month has cash reports on at least 80% of its days (coverage), else on % of sales (a month in
+   progress is compared fairly); dev % at warn / critical (the «بی‌رسپی» limits of «مدیریت مصرف»). */
+function consumables({months,items,purchases,cfg,warn=15,critical=25}){const ms=A(months),K=ms.length,cur=K-1;
+ const heads=[...['cleaning','packaging'].map(id=>A(cfg?.heads).find(h=>h.id===id)).filter(Boolean).map(h=>({id:h.id,label:h.label,min:h.min,max:h.max})),{id:'cons',label:'سایر اقلام مصرفی',min:null,max:null}];
+ const headOfItem=i=>{for(const t of [i.category,i.name])for(const [re,id] of [...HEAD_RULES,...CONS_RULES])if((id==='cleaning'||id==='packaging')&&re.test(S(t))&&heads.some(h=>h.id===id))return id;return'cons'};
+ const basis=ms.length&&ms.every(m=>N(m.invoices)>0&&(m.coverage===undefined||N(m.coverage)>=0.8))?'invoice':'sales',kOf=d=>ms.findIndex(m=>d>=m.from&&d<=m.to);
+ const unit=(v,m)=>basis==='invoice'?(N(m.invoices)>0?v/N(m.invoices):null):(N(m.sales)>0?v/N(m.sales)*100:null);
+ const judge=vals=>{const per=vals.map((v,k)=>unit(v,ms[k])),prev=per.slice(Math.max(0,cur-3),cur).filter(x=>x!==null),avg=prev.length?prev.reduce((a,b)=>a+b,0)/prev.length:null,now=per[cur]??null;
+  const dev=avg>0&&now!==null?(now/avg-1)*100:null,level=avg===null||now===null?'na':avg===0?(now>0?'warning':'ok'):dev>=critical?'critical':dev>=warn?'warning':'ok';return{per,avg,now,dev,level,months:prev.length}};
+ const byItem=new Map(A(items).filter(i=>CONS_TYPES.includes(i.itemType)).map(i=>[i.id,{id:i.id,name:S(i.name),code:S(i.code),category:S(i.category),head:headOfItem(i),values:Array(K).fill(0),n:0,est:0}]));
+ for(const p of A(purchases)){const r=byItem.get(p.itemId),k=kOf(p.date);if(!r||k<0)continue;r.values[k]+=N(p.value);if(k===cur){r.n++;if(p.est)r.est++}}
+ const rows=[...byItem.values()].map(r=>({...r,...judge(r.values),value:r.values[cur]||0}));
+ const hs=heads.map(h=>{const values=Array(K).fill(0);rows.filter(r=>r.head===h.id).forEach(r=>r.values.forEach((v,k)=>values[k]+=v));const pct=values.map((v,k)=>N(ms[k]?.sales)>0?v/N(ms[k].sales)*100:null);
+  return{...h,values,value:values[cur]||0,pct:pct[cur]??null,pcts:pct,band:bandLevel(pct[cur],h.min===null?null:h),...judge(values),items:rows.filter(r=>r.head===h.id).length}});
+ const tv=Array(K).fill(0);hs.forEach(h=>h.values.forEach((v,k)=>tv[k]+=v));const m=ms[cur]||{};
+ return{basis,heads:hs.filter(h=>h.items||h.value),rows:rows.sort((a,b)=>b.value-a.value||a.name.localeCompare(b.name,'fa')),total:{values:tv,value:tv[cur]||0,pct:N(m.sales)>0?tv[cur]/N(m.sales)*100:null,perInvoice:N(m.invoices)>0?tv[cur]/N(m.invoices):null,...judge(tv)},months:ms}}
+
+window.ReportCore={CONS_TYPES,consumablePurchases,consumables,COST_HEADS,HEAD_SUMS,costHeads,headOf,headValues,bandLevel,materialCheck,storeSplit,storeOnHand,storeParts,bevLine,bevShort,bevBuckets,bevItems,bevMatrix,bevReconcile,trendOf,yoyKeys,COST_TARGETS,costTargets,targetLevel,targetCheck,cashPlan,prevKey,nextKey,span,growth,sumPnl,salesMonths,GROUPS,groupOf,salesSummary,entitySeries,payrollPeriod,payrollForecast,groupName};
 })();

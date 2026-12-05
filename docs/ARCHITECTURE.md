@@ -143,6 +143,7 @@ app/
 
 ## قیمت فاکتور، ورودی نوشیدنی و حوالهٔ دیرثبت (BL-103 تا BL-105)
 - BL-128: `menu-write.js`: `unitsPlan(doc,{rows,priceMode})` (پیش‌نمایش و خطاها) و `bulkUnits(doc,ctx,{rows,priceMode})`. `catalog-real.js`: `bulkUnitsForm` از دکمهٔ «واحدها» (`data-bk="units"`) در نوار انتخاب.
+- BL-134: `report-core.js`: `CONS_TYPES`، `CONS_RULES`، `consumablePurchases(inv,pricing,{from,to,costAt})`، `consumables({months,items,purchases,cfg,warn,critical})`. `inventory-real.js`: زیرتب `ops` در `cmReal` (`opsData` با کش `cmS.opsKey`، `opsReal`، `cntCov`).
 - BL-133: `inventory-write.js`: `setBevRoles(doc,ctx,{date,roles})`، `bevInflowGaps(doc,{from,to,itemIds})`. `inventory-real.js`: `bevRolesFill` و `bevGaps` از `bevCfg.onLoaded` (فقط پنل، نه اپ پرسنل)؛ ذخیرهٔ افراد با `W.edit` بدون `P.render` تا ورودی‌های ذخیره‌نشدهٔ جدول بمانند. `beverage-control.js` دست نخورده (`qa_template_beverage_sync`).
 - BL-129: `purchase-write.js`: `linkPlan(inv,pricing,{win,tol})`، `linkReceipts(inv,ctx,{links})`، `unlinkReceipt(inv,ctx,{id,reason})`، `linkOne`؛ `editInvoice` پیوندهای `linkSource:'manual'` را بعد از `postStock` دوباره وصل می‌کند. `inventory-real.js`: `linkCard`، `linkForm`، `orphansView`، `unlinkForm`، `receiptMount`.
 - `purchase-write.js`: `packPrice` در `syncInvoicePrices`؛ `invoicePricePlan`، `fixInvoicePrices`، `rollbackInvoicePriceFix`، `lastPriceFix`. `catalog-real.js`: `priceFixNote`، `CatalogReal.priceFix/priceFixBack`. `purchase-real.js`: ردیف هم‌قیمت `data-same` ← `updateCatalogPrice:true`.
