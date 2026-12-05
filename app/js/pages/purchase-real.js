@@ -301,5 +301,7 @@ function trackForm(id){const o=A(SUP()?.purchaseRequests).find(x=>x.id===id);if(
 // wired in extras-real.js (the «درخواست خرید» tab is added by extras.js, which loads after this file)
 
 window.PurchaseEntry={priceList,importInvoices:invoicesImport,importPayments:paymentsImport,order:orderForm,detailed:detailedForm,quick:quickForm,payment:paymentForm,debt:debtForm,detail,canWrite};
-window.PurchaseReal={paymentForm,chequeForm,chequeBadge,itemInvoices,showItem,itemInvoiceCounts:()=>PW.itemInvoiceCounts(INV(),PR()),docs:{render:docsRender,mount:docsMount,actions:docsActions},payments:{render:paymentsRender,mount:paymentsMount,actions:paymentsActions},orders:{render:ordersRender,mount:ordersMount,actions:ordersActions},balance:id=>PW.supplierAccount(INV(),id),accountHtml,bindAccount};
+// invoices per item: kept while the inventory and pricing docs are the same objects (every save attaches new ones)
+const icCache=new WeakMap;
+window.PurchaseReal={paymentForm,chequeForm,chequeBadge,itemInvoices,showItem,itemInvoiceCounts:()=>{const inv=INV(),pr=PR();if(!inv||typeof inv!=='object')return PW.itemInvoiceCounts(inv,pr);const c=icCache.get(inv);if(c&&c.pr===pr&&c.n===A(inv.purchaseInvoices).length)return c.map;const map=PW.itemInvoiceCounts(inv,pr);icCache.set(inv,{pr,n:A(inv.purchaseInvoices).length,map});return map},docs:{render:docsRender,mount:docsMount,actions:docsActions},payments:{render:paymentsRender,mount:paymentsMount,actions:paymentsActions},orders:{render:ordersRender,mount:ordersMount,actions:ordersActions},balance:id=>PW.supplierAccount(INV(),id),accountHtml,bindAccount};
 })();

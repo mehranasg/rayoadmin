@@ -297,6 +297,10 @@ tfoot tr.grid-total td{background:var(--surface-2);border-top:2px solid var(--bo
 @media (min-width:900px){.ing-form .form-grid:not(.cu-row){grid-template-columns:repeat(3,minmax(0,1fr))}}
 /* sections of a form never touch each other (item form: هویت، واحدها، قیمت و افت، انبار…) */
 .ing-form{display:flex;flex-direction:column;gap:var(--s3)}
+/* BL-138 compact item form: tighter grid and sections, help behind an (i) next to the label */
+.ing-form .form-grid{gap:var(--s2) var(--s3)}.ing-form .fsec>summary{padding:7px var(--s3)}.ing-form .fsec-body{padding:0 var(--s3) var(--s3);gap:var(--s2)}
+.ing-form .field{gap:3px}.ing-form .field .hint{font-size:11.5px;line-height:1.5}
+.tip{display:inline-flex;vertical-align:middle;color:var(--text-3);cursor:help}.tip svg{width:14px;height:14px}.tip:hover,.tip:focus{color:var(--accent,var(--text))}
 .fsec+.fsec{margin-top:var(--s3)}.ing-form .fsec+.fsec{margin-top:0}
 /* «۱ [واحد] = [مقدار] [گرم]» rows of other units */
 .cu-row{display:grid;grid-template-columns:auto minmax(0,2fr) auto minmax(70px,1fr) auto auto auto;gap:6px;align-items:center}
